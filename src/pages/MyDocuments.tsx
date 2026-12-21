@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
 import { A4Page, ScaledA4, type PageValues } from '../components/A4Page';
+import { STATUS_PILL } from '../components/DocTable';
 import type { CreateOptions, DocumentView } from '../types';
 
-const STATUS_PILL: Record<string, string> = { draft: 'gray', in_approval: 'sent', approved: 'ok', returned: 'warn', rejected: 'bad', registered: 'ok' };
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
-function pageOf(d: DocumentView, opts: CreateOptions | null) {
+/** Not submitted yet, or sent back to the author (EDITABLE_STATUSES in the API) */
+const EDITABLE = ['draft', 'returned'];
+
+export function pageOf(d: DocumentView, opts: CreateOptions | null) {
   return {
     title: d.title,
     bodyHtml: d.current_version?.content ?? '',
@@ -16,6 +19,15 @@ function pageOf(d: DocumentView, opts: CreateOptions | null) {
     userName: d.creator.full_name ?? opts?.author.full_name ?? '',
     watermark: d.status === 'draft' ? 'ຮ່າງ' : undefined,
     layout: (d.form_data?.layout as PageValues['layout']) ?? undefined,
+    // in a group step only the person who approved signs
+    signers: (d.route ?? []).flatMap((r) => {
+      const done = r.seats.filter((x) => x.status === 'approved');
+      return (done.length ? done : r.seats).map((x) => ({
+        title: x.title,
+        name: x.acted_by || x.holders[0]?.display_name || x.holders[0]?.full_name || '',
+        signed: x.status === 'approved' ? fmtDate(x.acted_at).slice(0, 10) : undefined,
+      }));
+    }),
   };
 }
 
@@ -25,12 +37,15 @@ export function MyDocuments({
   reloadKey,
   onNew,
   onEdit,
+  onOpen,
   toast,
 }: {
   opts: CreateOptions | null;
   reloadKey: number;
   onNew: () => void;
   onEdit: (d: DocumentView) => void;
+  /** the approval page of a submitted document */
+  onOpen: (id: number) => void;
   toast: (m: string, bad?: boolean) => void;
 }) {
   const [items, setItems] = useState<DocumentView[] | null>(null);
@@ -39,6 +54,7 @@ export function MyDocuments({
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<DocumentView | null>(null);
   const [tick, setTick] = useState(0);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -62,6 +78,36 @@ export function MyDocuments({
     (items ?? []).forEach((d) => m.set(d.status, (m.get(d.status) ?? 0) + 1));
     return m;
   }, [items]);
+
+  /** The gallery may hold only a summary (no page text) or an old status, so read the document again first */
+  async function show(d: DocumentView) {
+    setOpen(d);
+    if (d.current_version?.content !== undefined) return;
+    try {
+      const { data } = await api.one(d.id);
+      setOpen((x) => (x?.id === d.id ? data : x));
+    } catch (e) {
+      toast((e as ApiError).message, true);
+    }
+  }
+  async function edit(d: DocumentView) {
+    setBusy(true);
+    try {
+      const { data } = await api.one(d.id);
+      if (EDITABLE.includes(data.status)) {
+        setOpen(null);
+        onEdit(data);
+      } else {
+        setOpen(data);
+        setTick((t) => t + 1);
+        toast(`ແກ້ໄຂບໍ່ໄດ້ແລ້ວ · ສະຖານະ: ${data.status_label}`, true);
+      }
+    } catch (e) {
+      toast((e as ApiError).message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function cancel(d: DocumentView) {
     if (!window.confirm(`ຍົກເລີກສະບັບຮ່າງ “${d.title}”?`)) return;
@@ -95,6 +141,8 @@ export function MyDocuments({
           <option value="draft">ສະບັບຮ່າງ</option>
           <option value="in_approval">ລໍຖ້າອະນຸມັດ</option>
           <option value="approved">ອະນຸມັດແລ້ວ</option>
+          <option value="returned">ສົ່ງກັບໃຫ້ແກ້ໄຂ</option>
+          <option value="rejected">ປະຕິເສດ</option>
           <option value="cancelled">ຍົກເລີກ</option>
         </select>
         <input className="inp" type="search" placeholder="🔍 ຄົ້ນຫາ ຫົວເລື່ອງ / ເລກທີ" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -115,7 +163,7 @@ export function MyDocuments({
             {items.map((d) => {
               const f = full.get(d.id);
               return (
-                <button type="button" className="dcard" key={d.id} onClick={() => setOpen(f ?? d)}>
+                <button type="button" className="dcard" key={d.id} onClick={() => (d.status === 'draft' || d.status === 'cancelled' ? show(f ?? d) : onOpen(d.id))}>
                   <div className="dthumb">
                     {f ? <ScaledA4 v={pageOf(f, opts)} maxHeight={160} /> : <div style={{ height: 160 }} />}
                   </div>
@@ -143,14 +191,14 @@ export function MyDocuments({
             <div className="drwh">
               <h3>{open.title}</h3>
               {open.status === 'draft' && (
-                <>
-                  <button className="btn sec sm" style={{ color: '#fff', borderColor: '#fff' }} onClick={() => cancel(open)}>
-                    ຍົກເລີກສະບັບຮ່າງ
-                  </button>
-                  <button className="btn sm" style={{ background: '#fff', color: 'var(--accent)' }} onClick={() => (setOpen(null), onEdit(open))}>
-                    ✎ ແກ້ໄຂ
-                  </button>
-                </>
+                <button className="btn sec sm" style={{ color: '#fff', borderColor: '#fff' }} onClick={() => cancel(open)}>
+                  ຍົກເລີກສະບັບຮ່າງ
+                </button>
+              )}
+              {EDITABLE.includes(open.status) && (
+                <button className="btn sm" style={{ background: '#fff', color: 'var(--accent)' }} disabled={busy} onClick={() => edit(open)}>
+                  ✎ ແກ້ໄຂ
+                </button>
               )}
               <button className="ndx" onClick={() => setOpen(null)} aria-label="ປິດ">
                 ✕

@@ -1,4 +1,28 @@
-import type { ApiEnvelope, CreateOptions, DocumentView, Draft, Folder, Paginated, Preview } from './types';
+import type {
+  AdminUser,
+  Adviser,
+  ApprovalView,
+  ApiEnvelope,
+  Candidate,
+  Counts,
+  CreateOptions,
+  DashboardData,
+  Decision,
+  DocRow,
+  DocumentView,
+  Draft,
+  Folder,
+  Inbox,
+  Me,
+  OrgUnitRow,
+  Paginated,
+  PermissionRow,
+  PositionRow,
+  Preview,
+  Role,
+  RoleInput,
+  UserInput,
+} from './types';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 const TOKEN_KEY = 'edoc.demo.token';
@@ -50,9 +74,18 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<{ 
   return { data: json.data, message: json.message };
 }
 
+/** Every page of a paginated list (the API returns at most 200 rows a page) */
+async function all<T>(path: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let page = 1; ; page++) {
+    const { data } = await call<Paginated<T>>('GET', `${path}?limit=200&page=${page}`);
+    out.push(...data.items);
+    if (page >= data.pagination.totalPages || !data.items.length) return out;
+  }
+}
+
 /** Body the API expects for POST/PATCH /documents */
 function payload(d: Draft) {
-  const amount = d.amount.trim() === '' ? null : Number(d.amount.replace(/,/g, ''));
   return {
     org_unit_id: d.org_unit_id ?? undefined,
     title: d.title,
@@ -60,8 +93,6 @@ function payload(d: Draft) {
     access_code: d.access_code || undefined,
     doc_level: d.doc_level,
     is_urgent: d.is_urgent,
-    amount,
-    currency: amount === null ? null : d.currency,
     folder_id: d.folder_id,
     content: d.content,
     form_data: { layout: d.layout },
@@ -72,7 +103,7 @@ function payload(d: Draft) {
 export const api = {
   login: (email: string, password: string) =>
     call<{ accessToken: string; user?: { full_name: string } }>('POST', '/auth/login', { email, password }),
-  me: () => call<{ id: number; full_name: string; email: string; permissions: string[] }>('GET', '/auth/me'),
+  me: () => call<Me>('GET', '/auth/me'),
   createOptions: () => call<CreateOptions>('GET', '/documents/new'),
   preview: (q: { document_type_id: number; position_id?: number | null; org_unit_id?: number | null; title?: string }) => {
     const p = new URLSearchParams({ document_type_id: String(q.document_type_id) });
@@ -100,4 +131,49 @@ export const api = {
   },
   one: (id: number) => call<DocumentView>('GET', `/documents/${id}`),
   createFolder: (name_lo: string) => call<Folder>('POST', '/folders', { name_lo }),
+
+  // ---------- approvals ----------
+  inbox: () => call<Inbox>('GET', '/approvals/inbox'),
+  counts: () => call<Counts>('GET', '/approvals/counts'),
+  allDocuments: (q: { search: string; status: string; page: number; limit: number }) => {
+    const p = new URLSearchParams({ page: String(q.page), limit: String(q.limit), sort: 'desc' });
+    if (q.search) p.set('search', q.search);
+    if (q.status) p.set('status', q.status);
+    return call<Paginated<DocRow>>('GET', `/approvals/documents?${p}`);
+  },
+  approval: (id: number) => call<ApprovalView>('GET', `/approvals/${id}`),
+  openLocked: (id: number, access_code: string) => call<ApprovalView>('POST', `/approvals/${id}/open`, { access_code }),
+  approvalPeople: (id: number) => call<{ seats: Candidate[]; advisers: Adviser[] }>('GET', `/approvals/${id}/people`),
+  decide: (id: number, d: { action: Decision; version_id: number; comment?: string; access_code?: string }) =>
+    call<ApprovalView>('POST', `/approvals/${id}/decision`, d),
+  reassign: (id: number, position_id: number, comment: string) => call<unknown>('POST', `/approvals/${id}/reassign`, { position_id, comment }),
+  askOpinion: (id: number, user_ids: number[], question: string) =>
+    call<unknown>('POST', `/approvals/${id}/opinions`, { user_ids, question: question || undefined }),
+  answerOpinion: (id: number, text: string) => call<unknown>('POST', `/approvals/${id}/opinions/answer`, { text }),
+  comment: (id: number, text: string) => call<unknown>('POST', `/approvals/${id}/comments`, { text }),
+  dashboard: () => call<DashboardData>('GET', '/dashboard'),
+
+  // ---------- users, roles and permissions ----------
+  users: () => all<AdminUser>('/users'),
+  orgUnits: () => all<OrgUnitRow>('/org-units'),
+  positions: () => all<PositionRow>('/positions'),
+  createPosition: (p: { org_unit_id: number; code: string; title: string; level: number }) => call<PositionRow>('POST', '/positions', p),
+  createUser: (u: UserInput & { password?: string; role_id?: number; position_id?: number }) =>
+    call<AdminUser & { temporary_password?: string }>('POST', '/users', u),
+  updateUser: (id: number, u: Partial<UserInput>) => call<AdminUser>('PATCH', `/users/${id}`, u),
+  /** null = use the role of the person's position */
+  setUserRole: (id: number, role_id: number | null) => call<AdminUser>('PUT', `/users/${id}/role`, { role_id }),
+  setUserActive: (id: number, on: boolean) => call<AdminUser>('POST', `/users/${id}/${on ? 'activate' : 'deactivate'}`, {}),
+  unlockUser: (id: number) => call<AdminUser>('POST', `/users/${id}/unlock`, {}),
+  resetPassword: (id: number) => call<{ user: AdminUser; temporary_password?: string }>('POST', `/users/${id}/reset-password`, {}),
+  addUserPosition: (id: number, position_id: number) => call<unknown>('POST', `/users/${id}/positions`, { position_id }),
+  endUserPosition: (rowId: number) => call<unknown>('POST', `/user-positions/${rowId}/end`, {}),
+  deleteUserPosition: (rowId: number) => call<unknown>('DELETE', `/user-positions/${rowId}`),
+  roles: () => call<Role[]>('GET', '/roles'),
+  createRole: (r: RoleInput) => call<Role>('POST', '/roles', r),
+  updateRole: (id: number, r: RoleInput) => call<Role>('PATCH', `/roles/${id}`, r),
+  deleteRole: (id: number) => call<unknown>('DELETE', `/roles/${id}`),
+  permissions: () => call<PermissionRow[]>('GET', '/permissions'),
+  createPermission: (p: Omit<PermissionRow, 'id' | 'key' | 'is_system'>) => call<PermissionRow>('POST', '/permissions', p),
+  deletePermission: (id: number) => call<unknown>('DELETE', `/permissions/${id}`),
 };

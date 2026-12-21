@@ -109,6 +109,9 @@ export interface RouteSeat {
   level: number;
   org_unit: UnitRef;
   status: string;
+  acted_by: string | null;
+  acted_at: string | null;
+  comment: string | null;
   holders: Holder[];
 }
 
@@ -162,12 +165,170 @@ export interface Draft {
   access_code: string;
   doc_level: number;
   is_urgent: boolean;
-  amount: string;
-  currency: string;
   folder_id: number | null;
   content: string;
   /** each inner array = one step; several seats = they sign at the same time */
   route: number[][];
   /** page settings from the ຮູບແບບໜ້າ tab, kept in form_data.layout */
   layout: { font: 'phet' | 'sans' | 'serif' | 'tnr' | 'phtn'; lh: number };
+}
+
+// ---------- users, roles and permissions (edoc-api: user-ref, role, permission, position) ----------
+
+/** GET /auth/me: the signed-in person with the permissions of their role */
+export type Me = AdminUser & { permissions: string[] };
+
+export interface AdminUser {
+  id: number;
+  employee_code: string | null;
+  full_name: string;
+  display_name: string | null;
+  email: string | null;
+  phone: string | null;
+  status: 'active' | 'inactive' | 'locked';
+  /** the person's own role; null = the role comes from their position */
+  role_id: number | null;
+  /** the role in effect */
+  role: { id: number; code: string; name: string; clearance: number; mfa_required: boolean } | null;
+  role_from: 'user' | 'position' | null;
+  positions: {
+    user_position_id: number;
+    position_id: number;
+    code: string;
+    title: string;
+    level: number;
+    org_unit: UnitRef | null;
+    start_date: string;
+    is_primary: boolean;
+    is_acting: boolean;
+  }[];
+}
+
+export interface UserInput {
+  full_name: string;
+  display_name?: string | null;
+  email: string;
+  phone?: string | null;
+  employee_code?: string | null;
+}
+
+export interface OrgUnitRow extends UnitRef {
+  is_active: boolean;
+}
+
+export interface PositionRow {
+  id: number;
+  code: string;
+  title: string;
+  level: number;
+  is_active: boolean;
+  org_unit_id: number;
+  role: { id: number; code: string; name: string } | null;
+  holders: { user_id: number; full_name: string | null }[];
+}
+
+export interface Role {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  clearance: number;
+  mfa_required: boolean;
+  is_system: boolean;
+  permissions: string[];
+  user_count: number;
+  position_count: number;
+}
+
+export type RoleInput = Pick<Role, 'name' | 'clearance' | 'mfa_required' | 'permissions'> & { description: string };
+
+export interface PermissionRow {
+  id: number;
+  key: string;
+  module: string;
+  action: string;
+  module_name_lo: string;
+  module_name_en: string;
+  action_name_lo: string;
+  action_name_en: string;
+  is_system: boolean;
+}
+
+// ---------- approvals and dashboard (edoc-api: approval, dashboard) ----------
+
+export interface DocRow {
+  id: number;
+  doc_number: string | null;
+  title: string;
+  status: string;
+  status_label: string;
+  secrecy_label: string;
+  is_urgent: boolean;
+  document_type: string;
+  org_unit: string;
+  creator: string | null;
+  submitted_at: string | null;
+  updated_at: string;
+  age_days: number | null;
+  step: number | null;
+  step_count: number;
+  with: string[];
+}
+
+export type InboxTab = 'waiting' | 'opinions' | 'returned' | 'upcoming' | 'decided';
+export type Inbox = Record<InboxTab, DocRow[]>;
+export interface Counts {
+  waiting: number;
+  opinions: number;
+  returned: number;
+  total: number;
+}
+
+export type EventKind = 'submit' | 'approve' | 'reject' | 'return' | 'step_back' | 'reassign' | 'comment' | 'opinion_ask' | 'opinion';
+export interface DocEvent {
+  id: number;
+  kind: EventKind;
+  version_label: string | null;
+  user_id: number;
+  user_name: string;
+  position_title: string | null;
+  target: string | null;
+  text: string | null;
+  created_at: string;
+}
+
+export interface Opinion {
+  id: number;
+  user_id: number;
+  full_name: string | null;
+  asked_by_name: string;
+  question: string | null;
+  answer: string | null;
+  answered_at: string | null;
+  created_at: string;
+}
+
+export interface ApprovalView extends DocumentView {
+  /** the text needs the access code first */
+  locked: boolean;
+  events: DocEvent[];
+  opinions: Opinion[];
+  can: { decide: boolean; step_back: boolean; reassign: boolean; ask: boolean; answer: boolean; comment: boolean };
+}
+
+export type Decision = 'approve' | 'reject' | 'return' | 'step_back';
+
+export interface Adviser {
+  user_id: number;
+  full_name: string;
+  display_name: string | null;
+  title: string | null;
+  org_unit: string | null;
+}
+
+export interface DashboardData {
+  scope: 'own' | 'unit' | 'all';
+  me: Counts & { in_progress: number; drafts: number; approved: number };
+  units: { id: number; name_lo: string; pending: number; approved: number; over_7: number; avg_age: number; aging: number[] }[];
+  recent: { id: number; kind: EventKind; user_name: string; target: string | null; created_at: string; document_id: number; title: string; doc_number: string | null }[];
 }

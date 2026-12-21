@@ -11,7 +11,7 @@ const ND_STEPS = ['ຂໍ້ມູນເອກະສານ', 'ເນື້ອໃ
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const textToHtml = (t: string) => (t ? t.split('\n').map((l) => (l.trim() ? `<p>${esc(l)}</p>` : '<p><br></p>')).join('') : '');
 
-type Errors = Partial<Record<'title' | 'route' | 'code' | 'amount' | 'unit', string>>;
+type Errors = Partial<Record<'title' | 'route' | 'code' | 'unit', string>>;
 
 function initialDraft(o: CreateOptions, doc?: DocumentView): Draft {
   if (doc) {
@@ -25,8 +25,6 @@ function initialDraft(o: CreateOptions, doc?: DocumentView): Draft {
       access_code: '',
       doc_level: doc.doc_level,
       is_urgent: doc.is_urgent,
-      amount: doc.amount === null ? '' : String(doc.amount),
-      currency: doc.currency ?? 'LAK',
       folder_id: doc.folder?.id ?? null,
       content: doc.current_version?.content ?? '',
       route: (doc.route ?? []).map((s) => s.seats.map((x) => x.position_id)),
@@ -46,8 +44,6 @@ function initialDraft(o: CreateOptions, doc?: DocumentView): Draft {
     access_code: '',
     doc_level: 4,
     is_urgent: false,
-    amount: '',
-    currency: 'LAK',
     folder_id: null,
     content: '',
     route: [],
@@ -67,7 +63,8 @@ export function CreateDocument({
   toast: (msg: string, bad?: boolean) => void;
 }) {
   const [d, setD] = useState<Draft>(() => initialDraft(opts, editing));
-  const [step, setStep] = useState(1);
+  // editing goes straight to the A4 page; ⚙ ເປີດຟອມ ຂັ້ນ 1 there leads back to the form
+  const [step, setStep] = useState(editing ? 2 : 1);
   const [pv, setPv] = useState<Preview | null>(null);
   const [errs, setErrs] = useState<Errors>({});
   const [routeOpen, setRouteOpen] = useState(false);
@@ -120,6 +117,10 @@ export function CreateDocument({
     userName: opts.author.full_name,
     watermark: 'ຮ່າງ',
     layout: d.layout,
+    signers: d.route.flat().flatMap((id) => {
+      const c = cands.get(id);
+      return c ? [{ title: c.title, name: c.holders[0]?.display_name || c.holders[0]?.full_name || '' }] : [];
+    }),
   };
 
   function validate(forSubmit: boolean): boolean {
@@ -127,8 +128,6 @@ export function CreateDocument({
     if (!d.title.trim()) e.title = 'ໃສ່ຫົວເລື່ອງກ່ອນ';
     if (secInfo?.needs_access_code && !d.access_code && !editing?.has_access_code) e.code = 'ຕັ້ງລະຫັດ 4–12 ຕົວ';
     else if (d.access_code && (d.access_code.length < 4 || d.access_code.length > 12)) e.code = 'ລະຫັດ 4–12 ຕົວ';
-    if (type.amount_mode === 'yes' && !d.amount.trim()) e.amount = 'ໃສ່ຈຳນວນເງິນ';
-    if (d.amount.trim() && !(Number(d.amount.replace(/,/g, '')) >= 0)) e.amount = 'ຈຳນວນບໍ່ຖືກຕ້ອງ';
     if (!unit) e.unit = 'ເລືອກພະແນກ';
     if (forSubmit && !d.route.length) e.route = 'ເລືອກຜູ້ອະນຸມັດຢ່າງໜ້ອຍ 1 ຄົນ';
     setErrs(e);
@@ -315,24 +314,6 @@ export function CreateDocument({
                     <div className="ndslot">{errs.code}</div>
                   </label>
                 </div>
-              )}
-              {type.amount_mode !== 'no' && (
-                <>
-                  <label className={'field' + (errs.amount ? ' bad' : '')} style={{ flex: '1 1 160px' }}>
-                    <span>ຈຳນວນເງິນ{type.amount_mode === 'yes' ? ' *' : ''}</span>
-                    <input inputMode="decimal" value={d.amount} placeholder="0.00" onChange={(e) => set('amount', e.target.value)} />
-                    <div className="ndslot">{errs.amount}</div>
-                  </label>
-                  <label className="field" style={{ flex: '0 1 100px' }}>
-                    <span>ສະກຸນເງິນ</span>
-                    <select value={d.currency} onChange={(e) => set('currency', e.target.value)}>
-                      {opts.currencies.map((c) => (
-                        <option key={c}>{c}</option>
-                      ))}
-                    </select>
-                    <div className="ndslot" />
-                  </label>
-                </>
               )}
             </div>
 
@@ -606,14 +587,6 @@ export function CreateDocument({
                     {secInfo?.needs_access_code && <span className="pill warn" style={{ marginLeft: 8 }}>🔑 ມີລະຫັດເປີດ</span>}
                   </td>
                 </tr>
-                {d.amount.trim() && (
-                  <tr>
-                    <th>ຈຳນວນເງິນ</th>
-                    <td>
-                      {Number(d.amount.replace(/,/g, '')).toLocaleString('en-US', { minimumFractionDigits: 2 })} {d.currency}
-                    </td>
-                  </tr>
-                )}
                 <tr>
                   <th>ເກັບໃນ · ດ່ວນ</th>
                   <td>

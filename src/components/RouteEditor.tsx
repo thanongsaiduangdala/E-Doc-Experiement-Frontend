@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Candidate } from '../types';
+import { FilterButton, hasWords, type FilterValue } from './AdminUi';
 
 const initials = (s: string) =>
   s
@@ -10,6 +11,13 @@ const initials = (s: string) =>
     .join('')
     .toUpperCase();
 
+const LEVEL_ROLE: Record<number, string> = {
+  1: 'ຜູ້ອະນຸມັດ (Approver)',
+  2: 'ຜູ້ອະນຸມັດ (Approver)',
+  3: 'ຜູ້ກວດ (Checker)',
+  4: 'ຜູ້ສ້າງ (Maker)',
+};
+
 function holderName(c: Candidate) {
   return c.holders.length ? c.holders.map((h) => h.display_name || h.full_name).join(', ') : 'ບໍ່ມີຜູ້ຮັບຜິດຊອບ (vacant)';
 }
@@ -18,39 +26,60 @@ function holderName(c: Candidate) {
 export function RouteView({ route, cands }: { route: number[][]; cands: Map<number, Candidate> }) {
   if (!route.length) return <div className="xrempty">ຍັງບໍ່ໄດ້ເລືອກຜູ້ອະນຸມັດ · ກົດ “✎ ແກ້ໄຂຜູ້ອະນຸມັດ”</div>;
   return (
-    <div className="xrcl">
+    <ol className="xrview" aria-label="ລຳດັບການອະນຸມັດ">
       {route.map((step, i) => (
-        <div className="xrstep" key={i}>
-          <div className="xrno">{i + 1}</div>
-          <div className={'xrgrp' + (step.length > 1 ? ' par' : '')}>
-            {step.length > 1 && <div className="xrgrph">⇉ ເຊັນພ້ອມກັນ (parallel)</div>}
+        <li className="xrvstep" key={i}>
+          <div className="xrchev" aria-hidden="true">
+            <span>{i + 1}</span>
+          </div>
+          <div className="xrvcard">
+            {step.length > 1 && <div className="xrgrph">⇉ ກຸ່ມ · ຄົນໃດຄົນໜຶ່ງອະນຸມັດ ກໍ່ຜ່ານ</div>}
             {step.map((pid) => {
               const c = cands.get(pid);
               if (!c) return null;
-              const name = c.holders[0]?.display_name || c.holders[0]?.full_name || c.code;
               return (
-                <div className="xrcard" key={pid}>
-                  <div className="av">{initials(name)}</div>
-                  <div className="t">
-                    <b>{holderName(c)}</b>
-                    <span>
-                      {c.title} · {c.org_unit.name_lo}
-                    </span>
-                  </div>
-                  {c.vacant && <span className="pill warn">ວ່າງ</span>}
+                <div className="xrci" key={pid}>
+                  <b>
+                    {LEVEL_ROLE[c.level] && <span className="xrlvt">{LEVEL_ROLE[c.level]} · </span>}
+                    {c.title}
+                  </b>
+                  <small>
+                    {holderName(c)} · {c.org_unit.name_lo}
+                  </small>
                 </div>
               );
             })}
           </div>
-        </div>
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }
 
+/** What is being dragged, and where it would land */
+interface Drag {
+  from: number;
+  /** set when one person is dragged out of a group, null when the whole step moves */
+  pid: number | null;
+  dy: number;
+  /** drop between steps: 0 = before the first */
+  slot: number | null;
+  /** drop onto this step = join it */
+  into: number | null;
+}
+
+function dropped(route: number[][], d: Drag): number[][] {
+  const moving = d.pid === null ? route[d.from] : [d.pid];
+  if (d.into === d.from || (d.into === null && d.slot === null)) return route;
+  const rest = route.map((s) => s.filter((x) => !moving.includes(x)));
+  if (d.into !== null) rest[d.into] = [...rest[d.into], ...moving];
+  else rest.splice(d.slot!, 0, moving);
+  return rest.filter((s) => s.length);
+}
+
 /**
- * Dialog "ແກ້ໄຂຜູ້ອະນຸມັດ" (prototype #xr-edo): search on the left, ordered chain on the right.
- * A seat can be added as a new step or merged into the step above (sign at the same time).
+ * Dialog "ແກ້ໄຂຜູ້ອະນຸມັດ" (prototype #xr-edo): people grouped by department on the left, the chain on the right.
+ * Drag a step to reorder it, drop it on another step to make a group (any one of them may approve), drag a person out of a group to split.
  */
 export function RouteEditor({
   initial,
@@ -67,138 +96,272 @@ export function RouteEditor({
 }) {
   const [route, setRoute] = useState<number[][]>(initial.map((s) => [...s]));
   const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<FilterValue>({});
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const listEl = useRef<HTMLDivElement>(null);
+  const paneEl = useRef<HTMLDivElement>(null);
+  const stopDrag = useRef<(() => void) | null>(null);
   const byId = useMemo(() => new Map(candidates.map((c) => [c.position_id, c])), [candidates]);
   const used = new Set(route.flat());
 
-  const list = candidates.filter((c) => {
-    if (!q.trim()) return true;
-    const hay = [c.code, c.title, c.org_unit.name_lo, c.org_unit.name_en, ...c.holders.map((h) => h.full_name)].join(' ').toLowerCase();
-    return hay.includes(q.trim().toLowerCase());
-  });
+  // ---------- people to choose from ----------
+  const free = candidates.filter((c) => !used.has(c.position_id) && !excludeIds.includes(c.position_id));
+  const vacant = free.filter((c) => c.vacant).length;
+  const found = free.filter(
+    (c) => !c.vacant && hasWords([c.code, c.title, c.org_unit.name_lo, c.org_unit.name_en, ...c.holders.flatMap((h) => [h.full_name, h.display_name])].join(' '), q),
+  );
+  const val = (c: Candidate): Record<string, string> => ({ dept: String(c.org_unit.id), role: LEVEL_ROLE[c.level] ?? '' });
+  const passes = (c: Candidate, skip?: string) => ['dept', 'role'].every((k) => k === skip || !filter[k]?.length || filter[k].includes(val(c)[k]));
+  const list = found.filter((c) => passes(c));
+  const options = (k: string, all: [string, string][]) =>
+    [...new Map(all)].map(([value, label]) => ({ value, label, count: found.filter((c) => passes(c, k) && val(c)[k] === value).length }));
+  const groups = new Map<string, Candidate[]>();
+  list.forEach((c) => groups.set(c.org_unit.name_lo, [...(groups.get(c.org_unit.name_lo) ?? []), c]));
 
   const add = (pid: number) => setRoute((r) => [...r, [pid]]);
   const remove = (pid: number) => setRoute((r) => r.map((s) => s.filter((x) => x !== pid)).filter((s) => s.length));
-  const move = (i: number, d: -1 | 1) =>
+
+  // ---------- drag and drop (pointer events: mouse and touch) ----------
+  function startDrag(e: React.PointerEvent, from: number, pid: number | null) {
+    if (stopDrag.current || (e.pointerType === 'mouse' && e.button !== 0) || (e.target as HTMLElement).closest('button')) return;
+    e.stopPropagation();
+    const listBox = listEl.current!;
+    const pane = paneEl.current!;
+    const top = () => listBox.getBoundingClientRect().top;
+    // measured once, relative to the list, so the moving card does not disturb the drop zones
+    const zones = [...listBox.querySelectorAll('.xrvstep .xrvcard')].map((el) => {
+      const b = el.getBoundingClientRect();
+      return { top: b.top - top(), bottom: b.bottom - top() };
+    });
+    const id = e.pointerId;
+    const y0 = e.clientY - top();
+    let y = e.clientY;
+    let now: Drag | null = null;
+    let raf = 0;
+
+    const place = () => {
+      const at = y - top();
+      if (!now && Math.abs(at - y0) < 4) return;
+      const mid = zones.findIndex((z, i) => {
+        const edge = (z.bottom - z.top) * 0.28;
+        return !(pid === null && i === from) && at > z.top + edge && at < z.bottom - edge;
+      });
+      const below = zones.findIndex((z) => at < (z.top + z.bottom) / 2);
+      const slot = below < 0 ? zones.length : below;
+      const same = pid === null && (slot === from || slot === from + 1);
+      now = { from, pid, dy: at - y0, into: mid < 0 ? null : mid, slot: mid < 0 && !same ? slot : null };
+      setDrag(now);
+    };
+    const scroll = () => {
+      const b = pane.getBoundingClientRect();
+      const by = y < b.top + 36 ? -10 : y > b.bottom - 36 ? 10 : 0;
+      if (now && by) {
+        pane.scrollTop += by;
+        place();
+      }
+      raf = requestAnimationFrame(scroll);
+    };
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      y = ev.clientY;
+      place();
+    };
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      stopDrag.current = null;
+      setDrag(null);
+    };
+    const up = (ev: PointerEvent) => {
+      if (ev.pointerId !== id) return;
+      const d = now;
+      stop();
+      if (d) setRoute((r) => dropped(r, d));
+    };
+    const cancel = (ev: PointerEvent) => ev.pointerId === id && stop();
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    stopDrag.current = stop;
+    raf = requestAnimationFrame(scroll);
+  }
+  useEffect(() => () => stopDrag.current?.(), []);
+
+  // Esc: drop the drag first, then the filter popup, then the dialog
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (stopDrag.current) stopDrag.current();
+      else if (!document.querySelector('.xredd .xrpop')) cancelRef.current();
+    };
+    window.addEventListener('keydown', k, true);
+    return () => window.removeEventListener('keydown', k, true);
+  }, []);
+
+  /** a focused step moves with ↑ / ↓ */
+  function onStepKey(e: React.KeyboardEvent, i: number) {
+    if (e.target !== e.currentTarget || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const j = i + (e.key === 'ArrowUp' ? -1 : 1);
+    if (j < 0 || j >= route.length) return;
     setRoute((r) => {
-      const j = i + d;
-      if (j < 0 || j >= r.length) return r;
       const n = [...r];
       [n[i], n[j]] = [n[j], n[i]];
       return n;
     });
-  /** merge step i into step i-1 (parallel) */
-  const merge = (i: number) => setRoute((r) => (i < 1 ? r : [...r.slice(0, i - 1), [...r[i - 1], ...r[i]], ...r.slice(i + 1)]));
-  /** split a seat out of a parallel step into its own step right after */
-  const split = (i: number, pid: number) =>
-    setRoute((r) => [...r.slice(0, i), r[i].filter((x) => x !== pid), [pid], ...r.slice(i + 1)].filter((s) => s.length));
+    requestAnimationFrame(() => (listEl.current?.querySelectorAll('.xrvstep')[j] as HTMLElement | undefined)?.focus());
+  }
+
+  const shift = (on: boolean) => (on && drag ? { transform: `translateY(${Math.round(drag.dy)}px)` } : undefined);
+  const line = (at: number) => drag?.slot === at && <div className="xrline" aria-hidden="true" />;
 
   return (
     <div className="xredo" role="dialog" aria-modal="true" aria-labelledby="xr-edh">
       <div className="xredd">
         <div className="xredh">
           <h3 id="xr-edh">ແກ້ໄຂຜູ້ອະນຸມັດ</h3>
-          <button type="button" className="ibtn" onClick={onCancel} aria-label="ປິດ ໂດຍບໍ່ບັນທຶກ" title="ປິດ ໂດຍບໍ່ບັນທຶກ">
+          <button type="button" className="rpx" onClick={onCancel} aria-label="ປິດ ໂດຍບໍ່ບັນທຶກ" title="ປິດ ໂດຍບໍ່ບັນທຶກ">
             ✕
           </button>
         </div>
         <div className="xredb">
           <div className="xr2l">
-            <div className="srch">
-              <input
-                className="inp"
-                type="search"
-                autoFocus
-                placeholder="🔍 ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                aria-label="ຄົ້ນຫາຜູ້ອະນຸມັດ"
+            <div className="xr2s">
+              <label className="xrl">
+                <span aria-hidden="true">🔍</span>
+                <input
+                  type="search"
+                  autoFocus
+                  autoComplete="off"
+                  placeholder="ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    if (list.length === 1) add(list[0].position_id);
+                  }}
+                  aria-label="ຄົ້ນຫາຜູ້ອະນຸມັດ"
+                />
+              </label>
+              <FilterButton
+                value={filter}
+                onChange={setFilter}
+                resultLabel={`ສະແດງ ${list.length} ຄົນ`}
+                sections={[
+                  { key: 'dept', label: 'ພະແນກ', options: options('dept', candidates.map((c) => [String(c.org_unit.id), c.org_unit.name_lo])) },
+                  { key: 'role', label: 'ບົດບາດ', options: options('role', candidates.filter((c) => LEVEL_ROLE[c.level]).map((c) => [LEVEL_ROLE[c.level], LEVEL_ROLE[c.level]])) },
+                ]}
               />
             </div>
-            <div className="xrlist" role="listbox" aria-label="ຜູ້ທີ່ເລືອກໄດ້">
-              {list.map((c) => {
-                const mine = excludeIds.includes(c.position_id);
-                const dis = used.has(c.position_id) || mine || c.vacant;
-                return (
-                  <button
-                    type="button"
-                    key={c.position_id}
-                    className="xropt"
-                    disabled={dis}
-                    onClick={() => add(c.position_id)}
-                    title={mine ? 'ຕຳແໜ່ງຂອງທ່ານເອງ' : c.vacant ? 'ບໍ່ມີຜູ້ຮັບຜິດຊອບ' : 'ເພີ່ມເປັນຂັ້ນໃໝ່'}
-                  >
-                    <div className="av">{initials(c.holders[0]?.full_name || c.code)}</div>
-                    <div className="t">
-                      <b>{holderName(c)}</b>
-                      <span>
-                        {c.title} · {c.org_unit.name_lo} · {c.code}
+            <div className="xrlist" role="group" aria-label="ຜູ້ທີ່ເລືອກໄດ້">
+              {[...groups].map(([dept, people]) => (
+                <div key={dept}>
+                  <div className="xrgh">{dept}</div>
+                  {people.map((c) => (
+                    <button type="button" key={c.position_id} className="xropt" onClick={() => add(c.position_id)} title="ກົດເພື່ອເພີ່ມເປັນຂັ້ນໃໝ່">
+                      <span className="av" aria-hidden="true">
+                        {initials(c.holders[0]?.full_name || c.code)}
                       </span>
-                    </div>
-                    {used.has(c.position_id) ? <span className="pill">✓ ເລືອກແລ້ວ</span> : !dis && <span className="pill gray">+ ເພີ່ມ</span>}
-                  </button>
-                );
-              })}
-              {!list.length && <div className="xrempty">ບໍ່ພົບ</div>}
-            </div>
-          </div>
-          <div className="xr2r">
-            <div className="xr2rh">
-              <b>ລຳດັບການອະນຸມັດ</b>
-              <span className="pill gray">{route.length} ຂັ້ນ</span>
-              <span className="muted" style={{ fontSize: 12, marginLeft: 'auto' }}>
-                ⇈ = ລວມກັບຂັ້ນເທິງ (ເຊັນພ້ອມກັນ)
-              </span>
-            </div>
-            {route.length === 0 && <div className="xrempty" style={{ marginTop: 10 }}>ເລືອກຜູ້ອະນຸມັດຈາກລາຍຊື່ເບື້ອງຊ້າຍ</div>}
-            <div className="xrcl">
-              {route.map((step, i) => (
-                <div className="xrstep" key={i}>
-                  <div className="xrno">{i + 1}</div>
-                  <div className={'xrgrp' + (step.length > 1 ? ' par' : '')}>
-                    {step.length > 1 && <div className="xrgrph">⇉ ເຊັນພ້ອມກັນ (parallel)</div>}
-                    {step.map((pid) => {
-                      const c = byId.get(pid);
-                      if (!c) return null;
-                      return (
-                        <div className="xrcard" key={pid}>
-                          <div className="t">
-                            <b>{holderName(c)}</b>
-                            <span>
-                              {c.title} · {c.org_unit.name_lo}
-                            </span>
-                          </div>
-                          {step.length > 1 && (
-                            <button type="button" className="ibtn" title="ແຍກອອກເປັນຂັ້ນຕໍ່ໄປ" onClick={() => split(i, pid)}>
-                              ⇊
-                            </button>
-                          )}
-                          <button type="button" className="ibtn" title="ເອົາອອກ" onClick={() => remove(pid)}>
-                            ✕
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 4 }}>
-                    <button type="button" className="ibtn" disabled={i === 0} title="ຍ້າຍຂຶ້ນ" onClick={() => move(i, -1)}>
-                      ↑
+                      <span className="t">
+                        <b>{holderName(c)}</b>
+                        <span>{c.title}</span>
+                      </span>
+                      {LEVEL_ROLE[c.level] && <span className="pill dot info">{LEVEL_ROLE[c.level]}</span>}
                     </button>
-                    <button type="button" className="ibtn" disabled={i === route.length - 1} title="ຍ້າຍລົງ" onClick={() => move(i, 1)}>
-                      ↓
-                    </button>
-                    <button type="button" className="ibtn" disabled={i === 0} title="ລວມກັບຂັ້ນເທິງ (ເຊັນພ້ອມກັນ)" onClick={() => merge(i)}>
-                      ⇈
-                    </button>
-                  </div>
+                  ))}
                 </div>
               ))}
+              {!list.length && (
+                <div className="xrnone muted">
+                  {q || Object.values(filter).some((x) => x.length) ? 'ບໍ່ພົບຜູ້ອະນຸມັດທີ່ກົງກັບການຄົ້ນຫາ' : 'ເລືອກໝົດແລ້ວ'}
+                </div>
+              )}
+              {vacant > 0 && <div className="xrfoot muted">ບໍ່ສະແດງ {vacant} ຕຳແໜ່ງ: ຍັງບໍ່ມີຜູ້ຮັບຜິດຊອບ</div>}
+            </div>
+          </div>
+          <div className="xr2r" ref={paneEl}>
+            <div className="xr2rh">
+              <b>ລຳດັບການອະນຸມັດ</b>
+              <span className="muted">ລາກເພື່ອຈັດລຳດັບ · ວາງໃສ່ຂັ້ນອື່ນ = ລວມກຸ່ມ</span>
+            </div>
+            {route.length === 0 && (
+              <div className="xrview">
+                <div className="xrvstep">
+                  <div className="xrchev ghost" aria-hidden="true">
+                    <span>1</span>
+                  </div>
+                  <div className="xrvcard ghost">
+                    <div className="xrci">
+                      <b>ຍັງບໍ່ໄດ້ເລືອກຜູ້ອະນຸມັດ</b>
+                      <small>ກົດຊື່ທາງຊ້າຍ ເພື່ອເພີ່ມເປັນຂັ້ນທີ 1</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+            <div className={'xrview xredl' + (drag ? ' dragging' : '')} ref={listEl} role="list" aria-label="ລຳດັບການອະນຸມັດ">
+              {route.map((step, i) => {
+                const whole = drag?.from === i && drag.pid === null;
+                const names = step.map((p) => byId.get(p)?.title).join(', ');
+                return (
+                  <div
+                    key={step.join('-')}
+                    className={'xrvstep' + (whole ? ' moving' : '') + (drag?.into === i && drag.from !== i ? ' into' : '') + (drag?.from === i && drag.pid !== null ? ' source' : '')}
+                    style={shift(whole)}
+                    tabIndex={0}
+                    role="listitem"
+                    aria-label={`ຂັ້ນ ${i + 1}: ${names} · ລາກ ຫຼື ກົດ ↑↓ ເພື່ອຍ້າຍ`}
+                    title="ລາກເພື່ອຍ້າຍລຳດັບ"
+                    onPointerDown={(e) => startDrag(e, i, null)}
+                    onKeyDown={(e) => onStepKey(e, i)}
+                  >
+                    {line(i)}
+                    {i === route.length - 1 && drag?.slot === route.length && <div className="xrline end" aria-hidden="true" />}
+                    <div className="xrchev" aria-hidden="true">
+                      <span>{i + 1}</span>
+                    </div>
+                    <div className="xrvcard">
+                      {step.length > 1 && <div className="xrgrph">⇉ ກຸ່ມ · ຄົນໃດຄົນໜຶ່ງອະນຸມັດ ກໍ່ຜ່ານ</div>}
+                      {step.map((pid) => {
+                        const c = byId.get(pid);
+                        const one = drag?.pid === pid;
+                        return (
+                          <div
+                            key={pid}
+                            className={'xrmem' + (step.length > 1 ? ' multi' : '') + (one ? ' moving' : '')}
+                            style={shift(one)}
+                            onPointerDown={step.length > 1 ? (e) => startDrag(e, i, pid) : undefined}
+                          >
+                            <div className="xrci">
+                              <b>
+                                {c && LEVEL_ROLE[c.level] && <span className="xrlvt">{LEVEL_ROLE[c.level]} · </span>}
+                                {c?.title ?? `#${pid}`}
+                              </b>
+                              {c && (
+                                <small>
+                                  {holderName(c)} · {c.org_unit.name_lo}
+                                </small>
+                              )}
+                            </div>
+                            <button type="button" className="xrx" title="ລຶບອອກ" aria-label={`ລຶບ ${c ? holderName(c) : pid}`} onClick={() => remove(pid)}>
+                              ✕
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
         <div className="xredf">
-          <span className="muted sp">
-            {route.length} ຂັ້ນ · {route.flat().length} ຄົນ
-          </span>
           <button type="button" className="btn sec" onClick={onCancel}>
             ຍົກເລີກ
           </button>
