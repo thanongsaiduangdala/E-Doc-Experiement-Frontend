@@ -75,6 +75,8 @@ export function CreateDocument({
   const [zoom, setZoom] = useState(100);
   const bodyTouched = useRef(!!editing);
   const tplFor = useRef<number | null>(editing ? editing.document_type!.id : null);
+  /** The chain we filled in from the form. Replaced when the form changes, unless the creator edited it */
+  const routeAuto = useRef<string | null>(editing ? JSON.stringify(editing.route ?? []) : null);
 
   const type = opts.document_types.find((t) => t.id === d.document_type_id)!;
   const seat = opts.positions.find((p) => p.id === d.position_id) ?? null;
@@ -93,6 +95,17 @@ export function CreateDocument({
         .then(({ data }) => {
           if (!alive) return;
           setPv(data);
+          // prototype: the form brings its default approval chain; the creator can still change it
+          if (!editing) {
+            const next = JSON.stringify(data.suggested_route);
+            setD((x) => {
+              const untouched = !x.route.length || JSON.stringify(x.route) === routeAuto.current;
+              if (!untouched) return x;
+              routeAuto.current = next;
+              return { ...x, route: data.suggested_route };
+            });
+            if (data.route_skipped.length) toast('ຂ້າມຂັ້ນ: ' + data.route_skipped.join(' · '));
+          }
           // prototype: switching ແບບຟອມ loads that form's text, unless you already typed your own
           if (!bodyTouched.current || tplFor.current !== d.document_type_id) {
             if (!bodyTouched.current) setD((x) => ({ ...x, content: textToHtml(data.body) }));

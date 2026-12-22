@@ -95,6 +95,10 @@ export interface CreateOptions {
 }
 
 export interface Preview {
+  /** Default approval chain of the form for this author: one list of seats per step */
+  suggested_route: number[][];
+  route_skipped: string[];
+  has_default_chain: boolean;
   doc_number_preview: string;
   doc_number_note: string;
   merge_values: Record<string, string>;
@@ -331,4 +335,46 @@ export interface DashboardData {
   me: Counts & { in_progress: number; drafts: number; approved: number };
   units: { id: number; name_lo: string; pending: number; approved: number; over_7: number; avg_age: number; aging: number[] }[];
   recent: { id: number; kind: EventKind; user_name: string; target: string | null; created_at: string; document_id: number; title: string; doc_number: string | null }[];
+}
+
+// ---------- ແບບຟອມ & ສາຍອະນຸມັດ ----------
+
+export type FormAccessMode = 'all' | 'dept' | 'self';
+
+/** One step of a form's default chain: the head of the creator's own unit, or named seats (several = a group, any one approves) */
+export interface ChainStep {
+  own_level?: number | null;
+  position_ids?: number[];
+}
+
+export interface ChainStepView {
+  own_level: number | null;
+  label: string | null;
+  positions: { id: number; code: string | null; title: string | null; level: number | null; org_unit: string | null; is_active: boolean }[];
+}
+
+export interface FormRow {
+  id: number;
+  code: string;
+  name_lo: string;
+  name_en: string | null;
+  category: string | null;
+  retention_years: number | null;
+  is_active: boolean;
+  access: { mode: FormAccessMode; org_unit_ids: number[]; user_ids: number[] };
+  chain: ChainStepView[];
+  template: { id: number; version: number; body: string } | null;
+  version_count: number;
+  document_count: number;
+  rule_count: number;
+}
+
+export interface FormInput {
+  code?: string;
+  name_lo: string;
+  retention_years: number;
+  is_active: boolean;
+  body: string;
+  chain: ChainStep[];
+  access: { mode: FormAccessMode; org_unit_ids: number[] };
 }

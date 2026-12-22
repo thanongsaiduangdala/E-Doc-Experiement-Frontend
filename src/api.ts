@@ -11,6 +11,8 @@ import type {
   DocRow,
   DocumentView,
   Draft,
+  FormInput,
+  FormRow,
   Folder,
   Inbox,
   Me,
@@ -152,6 +154,12 @@ export const api = {
   answerOpinion: (id: number, text: string) => call<unknown>('POST', `/approvals/${id}/opinions/answer`, { text }),
   comment: (id: number, text: string) => call<unknown>('POST', `/approvals/${id}/comments`, { text }),
   dashboard: () => call<DashboardData>('GET', '/dashboard'),
+
+  // ---------- forms (ແບບຟອມ) and their default approval chain (ສາຍອະນຸມັດ) ----------
+  forms: () => call<FormRow[]>('GET', '/forms'),
+  createForm: (f: FormInput) => call<FormRow>('POST', '/forms', f),
+  updateForm: (id: number, f: Partial<Omit<FormInput, 'code'>>) => call<FormRow>('PATCH', `/forms/${id}`, f),
+  deleteForm: (id: number) => call<unknown>('DELETE', `/forms/${id}`),
 
   // ---------- users, roles and permissions ----------
   users: () => all<AdminUser>('/users'),

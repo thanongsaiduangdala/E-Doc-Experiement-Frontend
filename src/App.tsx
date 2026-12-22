@@ -7,12 +7,13 @@ import { AllDocsPage } from './pages/AllDocsPage';
 import { ApprovalPage } from './pages/ApprovalPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { InboxPage } from './pages/InboxPage';
+import { FormsPage } from './pages/FormsPage';
 import { RolesPage } from './pages/RolesPage';
 import { UsersPage } from './pages/UsersPage';
 import type { Counts, CreateOptions, DocumentView, Me } from './types';
 
-type View = 'dash' | 'docs' | 'inbox' | 'all' | 'roles' | 'users';
-const VIEWS: View[] = ['dash', 'docs', 'inbox', 'all', 'roles', 'users'];
+type View = 'dash' | 'docs' | 'inbox' | 'all' | 'forms' | 'roles' | 'users';
+const VIEWS: View[] = ['dash', 'docs', 'inbox', 'all', 'forms', 'roles', 'users'];
 
 /** The page lives in the address (#inbox, #inbox/12), so Back, Refresh and links work */
 function readHash(): { view: View; doc: number | null } {
@@ -170,8 +171,9 @@ export default function App() {
   const can = (p: string) => !!me?.permissions.includes(p);
   const changed = () => setReloadKey((k) => k + 1);
   const admin = ([['roles', 'ບົດບາດ ແລະ ສິດ', 'roles:read'], ['users', 'ຜູ້ໃຊ້ ແລະ ບົດບາດ', 'users:read']] as const).filter((x) => can(x[2]));
-  const page: View = (view === 'roles' || view === 'users') && !admin.some((x) => x[0] === view) ? 'docs' : view;
-  const group = page === 'dash' ? 'dash' : page === 'docs' ? 'docs' : page === 'inbox' || page === 'all' ? 'flow' : 'admin';
+  const showForms = can('forms:read');
+  const page: View = ((view === 'roles' || view === 'users') && !admin.some((x) => x[0] === view)) || (view === 'forms' && !showForms) ? 'docs' : view;
+  const group = page === 'dash' ? 'dash' : page === 'docs' ? 'docs' : page === 'inbox' || page === 'all' || page === 'forms' ? 'flow' : 'admin';
   const todo = counts?.total ?? 0;
   const openDoc = (id: number) => go(page, id);
   async function editById(id: number) {
@@ -204,6 +206,7 @@ export default function App() {
         <div className="subw">
           {sub('inbox', 'ກ່ອງເຂົ້າ')}
           {sub('all', 'ເອກະສານທັງໝົດ')}
+          {showForms && sub('forms', 'ແບບຟອມ & ສາຍອະນຸມັດ')}
         </div>
         <button className="navi off" disabled>
           <Icon d={ICONS.mail} /> ຈົດໝາຍເຂົ້າ / ອອກ
@@ -262,6 +265,7 @@ export default function App() {
         {!doc && page === 'dash' && <DashboardPage reloadKey={reloadKey} onOpen={openDoc} onInbox={() => go('inbox')} toast={toast} />}
         {!doc && page === 'inbox' && <InboxPage reloadKey={reloadKey} onOpen={openDoc} toast={toast} />}
         {!doc && page === 'all' && <AllDocsPage reloadKey={reloadKey} onOpen={openDoc} toast={toast} />}
+        {page === 'forms' && <FormsPage can={can} toast={toast} onChanged={changed} />}
         {page === 'roles' && <RolesPage can={can} toast={toast} onChanged={changed} />}
         {page === 'users' && me && <UsersPage meId={me.id} can={can} toast={toast} onChanged={changed} />}
         {!doc && page === 'docs' && <MyDocuments opts={opts} reloadKey={reloadKey} onNew={() => setWizard({})} onEdit={(d) => setWizard({ editing: d })} onOpen={openDoc} toast={toast} />}
