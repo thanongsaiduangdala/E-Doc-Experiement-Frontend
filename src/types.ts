@@ -370,7 +370,6 @@ export interface FormRow {
 }
 
 export interface FormInput {
-  code?: string;
   name_lo: string;
   retention_years: number;
   is_active: boolean;

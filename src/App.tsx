@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, auth } from './api';
 import logo from './assets/apb-logo.png';
+import { Rail } from './components/Rail';
 import { CreateDocument } from './pages/CreateDocument';
 import { MyDocuments } from './pages/MyDocuments';
 import { AllDocsPage } from './pages/AllDocsPage';
@@ -23,20 +24,6 @@ function readHash(): { view: View; doc: number | null } {
 const go = (view: View, doc?: number) => {
   location.hash = doc ? `${view}/${doc}` : view;
 };
-
-const ICONS = {
-  dash: 'M3 4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM13 4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1zM13 11a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1zM3 14a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
-  doc: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',
-  flow: 'M4 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M4 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 7v10M6 12h10',
-  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4',
-  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
-  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
-};
-const Icon = ({ d }: { d: string }) => (
-  <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d={d} />
-  </svg>
-);
 
 /** Demo users created by the API seed (SEED_DEMO=true, password DEMO_PASSWORD, default Apb@2026) */
 const DEMO_USERS = [
@@ -115,6 +102,8 @@ export default function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [toastMsg, setToastMsg] = useState<{ m: string; bad?: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [mini, setMini] = useState(() => localStorage.getItem('edoc.rail.mini') === '1');
+  useEffect(() => localStorage.setItem('edoc.rail.mini', mini ? '1' : '0'), [mini]);
 
   const toast = useCallback((m: string, bad?: boolean) => {
     setToastMsg({ m, bad });
@@ -167,13 +156,11 @@ export default function App() {
 
   if (!signedIn) return <Login onDone={() => setSignedIn(true)} />;
 
-  const seat = me?.positions.find((p) => p.is_primary) ?? me?.positions[0];
   const can = (p: string) => !!me?.permissions.includes(p);
   const changed = () => setReloadKey((k) => k + 1);
   const admin = ([['roles', 'ບົດບາດ ແລະ ສິດ', 'roles:read'], ['users', 'ຜູ້ໃຊ້ ແລະ ບົດບາດ', 'users:read']] as const).filter((x) => can(x[2]));
   const showForms = can('forms:read');
   const page: View = ((view === 'roles' || view === 'users') && !admin.some((x) => x[0] === view)) || (view === 'forms' && !showForms) ? 'docs' : view;
-  const group = page === 'dash' ? 'dash' : page === 'docs' ? 'docs' : page === 'inbox' || page === 'all' || page === 'forms' ? 'flow' : 'admin';
   const todo = counts?.total ?? 0;
   const openDoc = (id: number) => go(page, id);
   async function editById(id: number) {
@@ -183,77 +170,41 @@ export default function App() {
       toast((e as ApiError).message, true);
     }
   }
+  function logout() {
+    auth.token = null;
+    setOpts(null);
+    setMe(null);
+    setCounts(null);
+    location.hash = '';
+    setSignedIn(false);
+  }
   const name = opts?.author.display_name || opts?.author.full_name || me?.full_name || '…';
-  const sub = (v: View, label: string) => (
-    <button key={v} className={'subn' + (page === v ? ' on' : '')} aria-current={page === v ? 'page' : undefined} onClick={() => go(v)}>
-      {label}
-      {v === 'inbox' && todo > 0 && <span className="nbadge">{todo}</span>}
-    </button>
+  const seat = me?.positions.find((p) => p.is_primary) ?? me?.positions[0];
+  const account = (
+    <div className="topline">
+      <button type="button" className="bell" onClick={() => go('inbox')} aria-label={`ກ່ອງເຂົ້າ: ${todo} ລາຍການ`} title="ກ່ອງເຂົ້າ">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />
+        </svg>
+        {todo > 0 && <span className="nbadge">{todo}</span>}
+      </button>
+      <div className="acct">
+        <b className="who">{name}</b>
+        <span className="av" role="img" title={`${name} · ${seat?.title ?? 'ບໍ່ມີຕຳແໜ່ງ'}`} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+          <circle cx="12" cy="8" r="4.2" />
+          <path d="M4 20.5c0-4 3.6-6.3 8-6.3s8 2.300 8 6.3v.5H4z" />
+        </svg>
+      </span>
+      </div>
+    </div>
   );
   return (
     <div className="app">
-      <nav className="rail" aria-label="ເມນູ">
-        <button className={'navi' + (group === 'dash' ? ' on' : '')} onClick={() => go('dash')}>
-          <Icon d={ICONS.dash} /> Dashboard ແລະ ຕິດຕາມ
-        </button>
-        <button className={'navi' + (group === 'docs' ? ' on' : '')} onClick={() => go('docs')}>
-          <Icon d={ICONS.doc} /> ເອກະສານ ແລະ ເລກທີ
-        </button>
-        <div className="subw">{sub('docs', 'ສ້າງເອກະສານ')}</div>
-        <button className={'navi' + (group === 'flow' ? ' on' : '')} onClick={() => go('inbox')}>
-          <Icon d={ICONS.flow} /> ສາຍການອະນຸມັດ
-        </button>
-        <div className="subw">
-          {sub('inbox', 'ກ່ອງເຂົ້າ')}
-          {sub('all', 'ເອກະສານທັງໝົດ')}
-          {showForms && sub('forms', 'ແບບຟອມ & ສາຍອະນຸມັດ')}
-        </div>
-        <button className="navi off" disabled>
-          <Icon d={ICONS.mail} /> ຈົດໝາຍເຂົ້າ / ອອກ
-        </button>
-        {admin.length > 0 && (
-          <>
-            <button className={'navi' + (group === 'admin' ? ' on' : '')} onClick={() => group !== 'admin' && go(admin[0][0])}>
-              <Icon d={ICONS.shield} /> ຄວາມປອດໄພ ແລະ ສິດ
-            </button>
-            <div className="subw">{admin.map(([v, label]) => sub(v, label))}</div>
-          </>
-        )}
-      </nav>
+      <Rail page={page} todo={todo} can={can} go={(v) => go(v as View)} mini={mini} setMini={setMini} onLogout={logout} />
       <div className="main">
-        <header className="top">
-          <img className="blogo" src={logo} alt="" />
-          <div className="bt">
-            <b>ທະນາຄານສົ່ງເສີມກະສິກຳ</b>
-            <span>APB E-Doc · ລະບົບເອກະສານອີເລັກໂທຣນິກ</span>
-          </div>
-          <span className="sp" />
-          <span className="tdate">ວັນທີ {new Date().toLocaleDateString('en-GB')}</span>
-          <button type="button" className="bell" onClick={() => go('inbox')} aria-label={`ກ່ອງເຂົ້າ: ${todo} ລາຍການ`} title="ກ່ອງເຂົ້າ">
-            <Icon d={ICONS.bell} />
-            {todo > 0 && <span className="nbadge">{todo}</span>}
-          </button>
-          <span className="tav" aria-hidden="true">
-            {name.replace(/^[ກ-ໝ]\.\s*/, '').slice(0, 1)}
-          </span>
-          <div className="bt who">
-            <b>{name}</b>
-            <span>{seat?.title ?? 'ບໍ່ມີຕຳແໜ່ງ'}</span>
-          </div>
-          <button
-            className="btn sec sm"
-            onClick={() => {
-              auth.token = null;
-              setOpts(null);
-              setMe(null);
-              setCounts(null);
-              location.hash = '';
-              setSignedIn(false);
-            }}
-          >
-            ອອກຈາກລະບົບ
-          </button>
-        </header>
+        {/* on my documents it sits in the toolbar's line; elsewhere at the right of the heading */}
+        {(doc || page !== 'docs') && account}
         {optsErr && page === 'docs' && (
           <div className="page" style={{ paddingBottom: 0 }}>
             <div className="note bad">{optsErr}</div>
@@ -268,7 +219,7 @@ export default function App() {
         {page === 'forms' && <FormsPage can={can} toast={toast} onChanged={changed} />}
         {page === 'roles' && <RolesPage can={can} toast={toast} onChanged={changed} />}
         {page === 'users' && me && <UsersPage meId={me.id} can={can} toast={toast} onChanged={changed} />}
-        {!doc && page === 'docs' && <MyDocuments opts={opts} reloadKey={reloadKey} onNew={() => setWizard({})} onEdit={(d) => setWizard({ editing: d })} onOpen={openDoc} toast={toast} />}
+        {!doc && page === 'docs' && <MyDocuments account={account} opts={opts} reloadKey={reloadKey} onNew={() => setWizard({})} onEdit={(d) => setWizard({ editing: d })} onOpen={openDoc} toast={toast} />}
       </div>
       {wizard && opts && (
         <CreateDocument

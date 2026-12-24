@@ -1,10 +1,29 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../api';
 import { A4Page, ScaledA4, type PageValues } from '../components/A4Page';
+import { DocToolbar } from '../components/DocToolbar';
 import { STATUS_PILL } from '../components/DocTable';
 import type { CreateOptions, DocumentView } from '../types';
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+
+const STATUSES = [
+  ['draft', 'ສະບັບຮ່າງ'],
+  ['in_approval', 'ລໍຖ້າອະນຸມັດ'],
+  ['approved', 'ອະນຸມັດແລ້ວ'],
+  ['returned', 'ສົ່ງກັບໃຫ້ແກ້ໄຂ'],
+  ['rejected', 'ປະຕິເສດ'],
+  ['cancelled', 'ຍົກເລີກ'],
+].map(([value, label]) => ({ value, label }));
+
+/** prototype DG_SORT */
+const SORTS: { value: string; label: string; by: (a: DocumentView, b: DocumentView) => number }[] = [
+  { value: 'recent', label: 'ອັບເດດຫຼ້າສຸດ', by: (a, b) => b.updated_at.localeCompare(a.updated_at) },
+  { value: 'oldest', label: 'ເກົ່າສຸດກ່ອນ', by: (a, b) => a.updated_at.localeCompare(b.updated_at) },
+  { value: 'title', label: 'ຫົວເລື່ອງ ກ-ຮ', by: (a, b) => a.title.localeCompare(b.title, 'lo') },
+  { value: 'amount', label: 'ງົບ ສູງ → ຕ່ຳ', by: (a, b) => (b.amount ?? 0) - (a.amount ?? 0) },
+  { value: 'status', label: 'ສະຖານະ', by: (a, b) => a.status.localeCompare(b.status) },
+];
 
 /** Not submitted yet, or sent back to the author (EDITABLE_STATUSES in the API) */
 const EDITABLE = ['draft', 'returned'];
@@ -33,6 +52,7 @@ export function pageOf(d: DocumentView, opts: CreateOptions | null) {
 
 /** "ເອກະສານຂອງຂ້ອຍ" gallery with the big "ສ້າງເອກະສານໃໝ່" button (prototype v2new, step 0) */
 export function MyDocuments({
+  account,
   opts,
   reloadKey,
   onNew,
@@ -40,6 +60,8 @@ export function MyDocuments({
   onOpen,
   toast,
 }: {
+  /** bell and account, shown at the end of the toolbar */
+  account: ReactNode;
   opts: CreateOptions | null;
   reloadKey: number;
   onNew: () => void;
@@ -73,11 +95,16 @@ export function MyDocuments({
     };
   }, [status, q, reloadKey, tick, toast]);
 
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    (items ?? []).forEach((d) => m.set(d.status, (m.get(d.status) ?? 0) + 1));
-    return m;
-  }, [items]);
+  const [type, setType] = useState('');
+  const [sort, setSort] = useState('recent');
+  const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('edoc.docs.view') === 'list' ? 'list' : 'grid'));
+  useEffect(() => localStorage.setItem('edoc.docs.view', view), [view]);
+
+  // status and search are asked of the API; type and order are applied to what came back
+  const types = [...new Set([...(items ?? []).map((d) => d.document_type?.name_lo ?? ''), type])].filter(Boolean);
+  const shown = (items ?? []).filter((d) => !type || d.document_type?.name_lo === type).sort(SORTS.find((x) => x.value === sort)!.by);
+  const filtering = !!(q || status || type);
+  const openDoc = (d: DocumentView) => (d.status === 'draft' || d.status === 'cancelled' ? show(full.get(d.id) ?? d) : onOpen(d.id));
 
   /** The gallery may hold only a summary (no page text) or an old status, so read the document again first */
   async function show(d: DocumentView) {
@@ -132,57 +159,84 @@ export function MyDocuments({
         </i>
       </button>
 
-      <div className="dghead">
-        <h2>ເອກະສານຂອງຂ້ອຍ</h2>
-        <span className="pill gray">{items?.length ?? '…'}</span>
-        <span className="sp" />
-        <select className="inp" style={{ width: 180 }} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="ສະຖານະ">
-          <option value="">ສະຖານະ: ທັງໝົດ</option>
-          <option value="draft">ສະບັບຮ່າງ</option>
-          <option value="in_approval">ລໍຖ້າອະນຸມັດ</option>
-          <option value="approved">ອະນຸມັດແລ້ວ</option>
-          <option value="returned">ສົ່ງກັບໃຫ້ແກ້ໄຂ</option>
-          <option value="rejected">ປະຕິເສດ</option>
-          <option value="cancelled">ຍົກເລີກ</option>
-        </select>
-        <input className="inp" type="search" placeholder="🔍 ຄົ້ນຫາ ຫົວເລື່ອງ / ເລກທີ" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
+      <DocToolbar
+        end={account}
+        q={q}
+        onQ={setQ}
+        onClear={() => {
+          setQ('');
+          setStatus('');
+          setType('');
+        }}
+        onReload={() => setTick((t) => t + 1)}
+        filtering={filtering}
+        filterLabel={[STATUSES.find((x) => x.value === status)?.label, type].filter(Boolean).join(' · ') || 'ທັງໝົດ'}
+        filters={[
+          { title: 'ສະຖານະ', value: status, onPick: setStatus, options: [{ value: '', label: 'ທັງໝົດ' }, ...STATUSES] },
+          { title: 'ປະເພດ', value: type, onPick: setType, options: [{ value: '', label: 'ທັງໝົດ' }, ...types.map((t) => ({ value: t, label: t }))] },
+        ]}
+        view={view}
+        onView={setView}
+        sort={{ title: 'ຈັດລຽງ', value: sort, onPick: setSort, options: SORTS }}
+      />
 
       {items === null ? (
         <div className="dempty">ກຳລັງໂຫຼດ…</div>
-      ) : items.length === 0 ? (
-        <div className="dempty">ຍັງບໍ່ມີເອກະສານ · ກົດ “ສ້າງເອກະສານໃໝ່” ເພື່ອເລີ່ມ</div>
-      ) : (
-        <>
-          {!status && (
-            <p className="muted" style={{ margin: '-4px 0 12px', fontSize: 12.5 }}>
-              {[...counts.entries()].map(([k, n]) => `${items.find((d) => d.status === k)?.status_label} ${n}`).join(' · ')}
-            </p>
-          )}
-          <div className="dgrid">
-            {items.map((d) => {
-              const f = full.get(d.id);
-              return (
-                <button type="button" className="dcard" key={d.id} onClick={() => (d.status === 'draft' || d.status === 'cancelled' ? show(f ?? d) : onOpen(d.id))}>
-                  <div className="dthumb">
-                    {f ? <ScaledA4 v={pageOf(f, opts)} maxHeight={160} /> : <div style={{ height: 160 }} />}
-                  </div>
-                  <div className="dcap">
-                    <div className="dttl" title={d.title}>
+      ) : shown.length === 0 ? (
+        <div className="dempty">{filtering ? 'ບໍ່ພົບເອກະສານຕາມຕົວກັ່ນຕອງ' : 'ຍັງບໍ່ມີເອກະສານ · ກົດ “ສ້າງເອກະສານໃໝ່” ເພື່ອເລີ່ມ'}</div>
+      ) : view === 'list' ? (
+        <div className="rgtcard">
+          <table className="rgtbl">
+            <thead>
+              <tr>
+                <th>ຫົວເລື່ອງ</th>
+                <th>ປະເພດ</th>
+                <th>ເລກທີ</th>
+                <th>ອັບເດດ</th>
+                <th>ສະຖານະ</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((d) => (
+                <tr key={d.id} className="go" tabIndex={0} onClick={() => openDoc(d)} onKeyDown={(e) => e.key === 'Enter' && openDoc(d)}>
+                  <td>
+                    <b>
                       {d.is_urgent && '⚡ '}
                       {d.title}
-                    </div>
-                    <div className="dmeta">
-                      📄 {d.document_type?.name_lo} · {d.doc_number ?? 'ຍັງບໍ່ອອກເລກ'} · {fmtDate(d.updated_at)}
-                    </div>
-                    <span className={'pill ' + (STATUS_PILL[d.status] ?? 'gray')}>{d.status_label}</span>{' '}
-                    <span className="pill gray">{d.current_version?.version_label}</span>
+                    </b>
+                  </td>
+                  <td>{d.document_type?.name_lo}</td>
+                  <td className="mono">{d.doc_number ?? 'ຍັງບໍ່ອອກເລກ'}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(d.updated_at)}</td>
+                  <td>
+                    <span className={'pill ' + (STATUS_PILL[d.status] ?? 'gray')}>{d.status_label}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="dgrid">
+          {shown.map((d) => {
+            const f = full.get(d.id);
+            return (
+              <button type="button" className="dcard" key={d.id} onClick={() => openDoc(d)}>
+                <div className="dthumb">{f ? <ScaledA4 v={pageOf(f, opts)} maxHeight={160} /> : <div style={{ height: 160 }} />}</div>
+                <div className="dcap">
+                  <div className="dttl" title={d.title}>
+                    {d.is_urgent && '⚡ '}
+                    {d.title}
                   </div>
-                </button>
-              );
-            })}
-          </div>
-        </>
+                  <div className="dmeta">
+                    📄 {d.document_type?.name_lo} · {d.doc_number ?? 'ຍັງບໍ່ອອກເລກ'} · {fmtDate(d.updated_at)}
+                  </div>
+                  <span className={'pill ' + (STATUS_PILL[d.status] ?? 'gray')}>{d.status_label}</span> <span className="pill gray">{d.current_version?.version_label}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       )}
 
       {open && (

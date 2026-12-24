@@ -106,7 +106,7 @@ export function DashboardPage({
       alive = false;
     };
   }, [reloadKey, toast]);
-  if (!d) return <div className="page adm"><h1>Dashboard</h1><div className="dempty">ກຳລັງໂຫຼດ…</div></div>;
+  if (!d) return <div className="page adm dashp"><h1>Dashboard</h1><div className="dempty">ກຳລັງໂຫຼດ…</div></div>;
 
   const shown = d.units.filter((u) => !unit || String(u.id) === unit);
   const sum = (f: (u: DashboardData['units'][0]) => number) => shown.reduce((s, u) => s + f(u), 0);
@@ -118,7 +118,7 @@ export function DashboardPage({
     </button>
   );
   return (
-    <div className="page adm">
+    <div className="page adm dashp">
       <h1>Dashboard</h1>
       <div className="kpis">
         {kpi(d.me.waiting, 'ລໍຂ້ອຍອະນຸມັດ', onInbox)}

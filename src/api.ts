@@ -158,7 +158,7 @@ export const api = {
   // ---------- forms (ແບບຟອມ) and their default approval chain (ສາຍອະນຸມັດ) ----------
   forms: () => call<FormRow[]>('GET', '/forms'),
   createForm: (f: FormInput) => call<FormRow>('POST', '/forms', f),
-  updateForm: (id: number, f: Partial<Omit<FormInput, 'code'>>) => call<FormRow>('PATCH', `/forms/${id}`, f),
+  updateForm: (id: number, f: Partial<FormInput>) => call<FormRow>('PATCH', `/forms/${id}`, f),
   deleteForm: (id: number) => call<unknown>('DELETE', `/forms/${id}`),
 
   // ---------- users, roles and permissions ----------
