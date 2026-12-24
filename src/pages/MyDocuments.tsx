@@ -16,6 +16,11 @@ const STATUSES = [
   ['cancelled', 'ຍົກເລີກ'],
 ].map(([value, label]) => ({ value, label }));
 
+/** card date, as in the prototype: 11/12 13:45 */
+const shortDate = (s: string) => fmtDate(s).replace(/\/\d{4},?/, '');
+
+const ICON = { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const;
+
 /** prototype DG_SORT */
 const SORTS: { value: string; label: string; by: (a: DocumentView, b: DocumentView) => number }[] = [
   { value: 'recent', label: 'ອັບເດດຫຼ້າສຸດ', by: (a, b) => b.updated_at.localeCompare(a.updated_at) },
@@ -220,20 +225,80 @@ export function MyDocuments({
         <div className="dgrid">
           {shown.map((d) => {
             const f = full.get(d.id);
+            const approved = d.status === 'approved';
             return (
-              <button type="button" className="dcard" key={d.id} onClick={() => openDoc(d)}>
-                <div className="dthumb">{f ? <ScaledA4 v={pageOf(f, opts)} maxHeight={160} /> : <div style={{ height: 160 }} />}</div>
+              <div
+                className={'dcard' + (approved ? ' dapr' : '')}
+                key={d.id}
+                role="button"
+                tabIndex={0}
+                aria-label={d.title}
+                onClick={() => openDoc(d)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                  e.preventDefault();
+                  openDoc(d);
+                }}
+              >
+                <div className="dthumb">
+                  {f && <ScaledA4 v={pageOf(f, opts)} />}
+                  {approved && (
+                    <span className="daprb">
+                      {d.status_label}
+                      <svg {...ICON}>
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="m8 12 3 3 5-6" />
+                      </svg>
+                    </span>
+                  )}
+                </div>
+                {EDITABLE.includes(d.status) ? (
+                  <button
+                    type="button"
+                    className={'btn sm dedit' + (d.status === 'returned' ? ' dfix' : '')}
+                    title={d.status_label}
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      edit(d);
+                    }}
+                  >
+                    {d.status === 'returned' ? 'ແກ້ໄຂ' : 'ແກ້ໄຂຮ່າງ'}
+                    <svg {...ICON}>
+                      <path d="M4 20h4L19 9l-4-4L4 16z" />
+                      <path d="m13.5 6.5 4 4" />
+                    </svg>
+                  </button>
+                ) : (
+                  !approved && (
+                    <span className="dpend">
+                      {d.status_label}
+                      {d.status === 'in_approval' && (
+                        <svg {...ICON}>
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 7v5l3 2" />
+                        </svg>
+                      )}
+                    </span>
+                  )
+                )}
                 <div className="dcap">
                   <div className="dttl" title={d.title}>
                     {d.is_urgent && '⚡ '}
                     {d.title}
                   </div>
+                  <div className="dno">{d.doc_number ?? '—'}</div>
                   <div className="dmeta">
-                    📄 {d.document_type?.name_lo} · {d.doc_number ?? 'ຍັງບໍ່ອອກເລກ'} · {fmtDate(d.updated_at)}
+                    <span className="dic" aria-hidden="true">
+                      📄
+                    </span>
+                    <span>{d.document_type?.name_lo}</span>
+                    <span className="ddt" title={fmtDate(d.updated_at)}>
+                      {shortDate(d.updated_at)}
+                    </span>
                   </div>
-                  <span className={'pill ' + (STATUS_PILL[d.status] ?? 'gray')}>{d.status_label}</span> <span className="pill gray">{d.current_version?.version_label}</span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

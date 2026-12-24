@@ -759,3 +759,23 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .rail.mini + .railtab { left: 35px; }
   .railtab:hover { background: rgba(255, 255, 255, .15); color: #fff; }
 }
+
+/* document cards, as in the prototype */
+.dgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.dcard { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: 8px; }
+.dcard:focus-visible { outline: none; border-color: var(--accent); }
+.dthumb { aspect-ratio: 1 / .78; background: #fff; pointer-events: none; }
+.dthumb .a4 { box-shadow: none; }
+.dapr .dthumb { background: #f3f5f4; }
+.dapr .dthumb .a4wrap { filter: grayscale(.7); opacity: .5; }
+.daprb, .dpend { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-weight: 700; }
+.daprb { top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 6px 16px; border-radius: 999px; font-size: 14px; background: #fff; color: var(--ok); box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.dpend { top: 8px; right: 8px; padding: 4px 10px; border-radius: 8px; font-size: 12.5px; background: #dfe8e4; color: #5d736b; border: 1px solid #c6d4ce; box-shadow: 0 2px 6px rgba(0, 0, 0, .12); pointer-events: none; }
+.dcard .dedit { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+.dcap { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px 12px; }
+.dttl { font-size: 14px; }
+.dno { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dcard .dmeta { display: flex; align-items: center; gap: 6px; margin: 0; min-width: 0; font-size: 12.5px; }
+.dmeta > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dmeta .ddt { margin-left: auto; flex: none; }
+.dic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 4px; background: #2f80ed; color: #fff; font-size: 11px; }
