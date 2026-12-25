@@ -174,18 +174,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dgsearch svg { flex: none; }
 .dgsearch input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--fg); }
 .dgw { position: relative; display: inline-flex; }
-.dgtx { background: none; border: 0; border-radius: 6px; padding: 8px 10px; cursor: pointer; white-space: nowrap; }
 .dgib { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--fg); cursor: pointer; }
-.dgtx:hover, .dgib:hover:not(:disabled) { background: var(--tint); }
-.dgtx.on, .dgib.on { color: var(--accent); font-weight: 600; }
+.dgib:hover:not(:disabled) { background: var(--tint); }
+.dgib.on { color: var(--accent); font-weight: 600; }
 .dgib:disabled { opacity: .35; cursor: default; }
-.dgcar { font-size: 11px; margin-left: 2px; }
 .dgmenu { position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 40; min-width: 210px; max-height: 70vh; overflow: auto; padding: 6px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .22); }
 .dgsec { padding: 6px 14px 2px; font-size: 12px; color: var(--muted); }
 .dgit { display: flex; gap: 8px; align-items: center; width: 100%; padding: 8px 14px; border: 0; background: none; text-align: left; cursor: pointer; white-space: nowrap; }
 .dgit:hover { background: var(--tint); }
 .dgit.on { font-weight: 600; }
 .dgck { width: 14px; flex: none; }
+.dgw .dgib { position: relative; }
 .dgit input { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--accent); }
 .dgchips { margin: -4px 0 14px; }
 .dgclear { border: 0; background: none; padding: 4px 6px; font-size: 13px; font-weight: 600; color: var(--bad); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
@@ -650,7 +649,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .fmftn { margin-right: auto; font-size: 12.5px; }
 .fmpv { position: sticky; top: 0; }
 
+/* pages, dialogs and menus pop in when they open (nothing stays set afterwards, so fixed and sticky parts keep working) */
+@keyframes pop-page { from { opacity: 0; scale: .97; translate: 0 14px; } }
+@keyframes pop-box { from { opacity: 0; scale: .92; translate: 0 16px; } 60% { opacity: 1; } }
+@keyframes pop-menu { from { opacity: 0; scale: .95; translate: 0 -6px; } }
+@keyframes pop-side { from { translate: 60px 0; opacity: 0; } }
+.page > :not(.dgbar, .dgchips, .ndfab, .ndmo, .rpmo, .xredo, .drw) { animation: pop-page .28s cubic-bezier(.2, .8, .3, 1); }
+.ndmo, .rpmo, .xredo, .drw, .nws { animation: rail-fade .18s ease; }
+.ndmd, .rpmp, .xredd { animation: pop-box .3s cubic-bezier(.2, 1.2, .4, 1); }
+.drwp { animation: pop-side .28s cubic-bezier(.2, .8, .3, 1); }
+.dgmenu, .xrpop { animation: pop-menu .16s ease-out; transform-origin: top; }
 @media (prefers-reduced-motion: reduce) {
+  .page > *, .ndmo, .ndmd, .rpmo, .rpmp, .xredo, .xredd, .drw, .drwp, .nws, .dgmenu, .xrpop { animation: none !important; }
   .rail, .rail *, .rtip { transition: none !important; animation: none !important; }
 }
 
@@ -731,14 +741,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .main .topline .bell:hover { background: var(--tint); }
 .main .topline .acct, .main .topline .acct .av { box-shadow: none; }
 .main .topline .acct, .main .dgbar .topline .acct { width: 40px; }
-.main .dgib, .main .dgtx { border-radius: 10px; }
+.main .dgib { border-radius: 10px; }
 .main .dgib { height: 40px; }
 @media (max-width: 700px) { .main .dgbar > .topline { flex-basis: auto; margin-left: auto; } }
 @media (max-width: 900px) { .main > .topline { align-self: flex-end; } }
 
-/* a line between the bell and the account */
-.main .topline .acct { position: relative; margin-left: 5px; }
-.main .topline .acct::before { content: ''; position: absolute; left: -5px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
+/* a thin line between the buttons that share a box */
+.main .topline .acct, .main .topline .bell, .main .dgnav .dgib + .dgib, .main .dgctl .dgw + .dgw { position: relative; margin-left: 5px; }
+.main .topline .acct::before, .main .topline .bell::before, .main .dgnav .dgib + .dgib::before, .main .dgctl .dgw + .dgw::before { content: ''; position: absolute; left: -5px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
 
 
 /* a line under the bank name, like the one above Log out */

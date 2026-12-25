@@ -133,10 +133,6 @@ function Menu({ label, className, button, sections = [], checks = [] }: { label:
           {checks.map((s) => (
             <div key={s.title} role="group" aria-label={s.title}>
               <div className="dgsec">{s.title}</div>
-              <label className={'dgit' + (s.values.length ? '' : ' on')}>
-                <input type="checkbox" checked={!s.values.length} onChange={() => s.onChange([])} />
-                {L('ທັງໝົດ')}
-              </label>
               {s.options.map((o) => (
                 <label className={'dgit' + (s.values.includes(o.value) ? ' on' : '')} key={o.value}>
                   <input type="checkbox" checked={s.values.includes(o.value)} onChange={() => toggled(s, o.value)} />
@@ -197,10 +193,13 @@ export function DocToolbar({
       <div className="dgctl">
         <Menu
           label={L('ກັ່ນຕອງ')}
-          className={'dgtx' + (ticked ? ' on' : '')}
+          className={'dgib' + (ticked ? ' on' : '')}
           button={
             <>
-              {ticked ? `${L('ກັ່ນຕອງ')} (${ticked})` : L('ທັງໝົດ')} <span className="dgcar">▾</span>
+              <svg {...stroke} width="20" height="20" strokeWidth="2" aria-hidden="true">
+                <path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" />
+              </svg>
+              {ticked > 0 && <span className="xrfbadge">{ticked}</span>}
             </>
           }
           checks={filters}
