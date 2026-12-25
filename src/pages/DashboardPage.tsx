@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { EVENTS, fmt } from '../components/DocTable';
 import type { DashboardData } from '../types';
+import { L, nm } from '../i18n';
 
-const AGES = ['0–3 ວັນ', '4–7 ວັນ', '8–14 ວັນ', '15+ ວັນ'];
+const AGES = [L('0–3 ວັນ'), L('4–7 ວັນ'), L('8–14 ວັນ'), L('15+ ວັນ')];
 
 /** Documents still pending, by how long they have waited (prototype agingMatrix) */
 function AgingChart({ values }: { values: number[] }) {
@@ -12,7 +13,7 @@ function AgingChart({ values }: { values: number[] }) {
   const top = step * Math.max(1, Math.ceil(max / step));
   const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
   return (
-    <figure className="agc" role="img" aria-label={'ເອກະສານຄ້າງອະນຸມັດ ແຍກຕາມອາຍຸ: ' + AGES.map((a, i) => `${a} ${values[i]}`).join(', ')}>
+    <figure className="agc" role="img" aria-label={L('ເອກະສານຄ້າງອະນຸມັດ ແຍກຕາມອາຍຸ: ') + AGES.map((a, i) => `${a} ${values[i]}`).join(', ')}>
       <div className="agp">
         {ticks.map((t) => (
           <div className="agl" key={t} style={{ bottom: `${(t / top) * 100}%` }}>
@@ -21,7 +22,7 @@ function AgingChart({ values }: { values: number[] }) {
         ))}
         <div className="agb">
           {values.map((v, i) => (
-            <div className="agcol" key={AGES[i]} title={`${AGES[i]}: ${v} ເອກະສານ`}>
+            <div className="agcol" key={AGES[i]} title={L('{0}: {1} ເອກະສານ', AGES[i], v)}>
               <b>{v}</b>
               <i style={{ height: `${(v / top) * 100}%` }} />
             </div>
@@ -62,20 +63,20 @@ function Donut({ pending, approved }: { pending: number; approved: number }) {
     );
   return (
     <div className="donut">
-      <svg viewBox="0 0 120 120" role="img" aria-label={`ຄ້າງ ${pending}, ອະນຸມັດແລ້ວ ${approved}`}>
+      <svg viewBox="0 0 120 120" role="img" aria-label={L('ຄ້າງ {0}, ອະນຸມັດແລ້ວ {1}', pending, approved)}>
         {!total && <circle cx="60" cy="60" r="42" fill="none" stroke="var(--line)" strokeWidth="20" />}
-        {arc(0, pending, 'var(--warn)', 'ຄ້າງ')}
-        {arc(pending, approved, 'var(--ok)', 'ອະນຸມັດແລ້ວ')}
+        {arc(0, pending, 'var(--warn)', L('ຄ້າງ'))}
+        {arc(pending, approved, 'var(--ok)', L('ອະນຸມັດແລ້ວ'))}
         <text x="60" y="66" textAnchor="middle" fontSize="20" fontWeight="700" fill="var(--fg)">
           {total}
         </text>
       </svg>
       <ul>
         <li>
-          <i style={{ background: 'var(--warn)' }} /> ຄ້າງ <b>{pending}</b>
+          <i style={{ background: 'var(--warn)' }} />{' '}{L('ຄ້າງ')}{' '}<b>{pending}</b>
         </li>
         <li>
-          <i style={{ background: 'var(--ok)' }} /> ອະນຸມັດແລ້ວ <b>{approved}</b>
+          <i style={{ background: 'var(--ok)' }} />{' '}{L('ອະນຸມັດແລ້ວ')}{' '}<b>{approved}</b>
         </li>
       </ul>
     </div>
@@ -106,7 +107,7 @@ export function DashboardPage({
       alive = false;
     };
   }, [reloadKey, toast]);
-  if (!d) return <div className="page adm dashp"><h1>Dashboard</h1><div className="dempty">ກຳລັງໂຫຼດ…</div></div>;
+  if (!d) return <div className="page adm dashp"><h1>Dashboard</h1><div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div></div>;
 
   const shown = d.units.filter((u) => !unit || String(u.id) === unit);
   const sum = (f: (u: DashboardData['units'][0]) => number) => shown.reduce((s, u) => s + f(u), 0);
@@ -121,23 +122,23 @@ export function DashboardPage({
     <div className="page adm dashp">
       <h1>Dashboard</h1>
       <div className="kpis">
-        {kpi(d.me.waiting, 'ລໍຂ້ອຍອະນຸມັດ', onInbox)}
-        {d.me.opinions > 0 && kpi(d.me.opinions, 'ຂໍຄວາມເຫັນຈາກຂ້ອຍ', onInbox)}
-        {kpi(d.me.in_progress, 'ທີ່ຂ້ອຍສົ່ງ ກຳລັງເດີນ')}
-        {kpi(d.me.drafts + d.me.returned, 'ຮ່າງ / ຖືກສົ່ງກັບ')}
-        {kpi(d.me.approved, 'ຂອງຂ້ອຍ ອະນຸມັດແລ້ວ')}
+        {kpi(d.me.waiting, L('ລໍຂ້ອຍອະນຸມັດ'), onInbox)}
+        {d.me.opinions > 0 && kpi(d.me.opinions, L('ຂໍຄວາມເຫັນຈາກຂ້ອຍ'), onInbox)}
+        {kpi(d.me.in_progress, L('ທີ່ຂ້ອຍສົ່ງ ກຳລັງເດີນ'))}
+        {kpi(d.me.drafts + d.me.returned, L('ຮ່າງ / ຖືກສົ່ງກັບ'))}
+        {kpi(d.me.approved, L('ຂອງຂ້ອຍ ອະນຸມັດແລ້ວ'))}
       </div>
       {d.scope !== 'own' && (
         <>
           <div className="dghead" style={{ marginTop: 22 }}>
-            <h2>{d.scope === 'all' ? 'ທຸກພະແນກ' : 'ພະແນກຂອງຂ້ອຍ'}</h2>
+            <h2>{d.scope === 'all' ? L('ທຸກພະແນກ') : L('ພະແນກຂອງຂ້ອຍ')}</h2>
             <span className="sp" />
             {d.units.length > 1 && (
-              <select className="inp" style={{ width: 220 }} value={unit} onChange={(e) => setUnit(e.target.value)} aria-label="ພະແນກ">
-                <option value="">ທັງໝົດ</option>
+              <select className="inp" style={{ width: 220 }} value={unit} onChange={(e) => setUnit(e.target.value)} aria-label={L('ພະແນກ')}>
+                <option value="">{L('ທັງໝົດ')}</option>
                 {d.units.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name_lo}
+                    {nm(u)}
                   </option>
                 ))}
               </select>
@@ -145,11 +146,11 @@ export function DashboardPage({
           </div>
           <div className="dbrow">
             <section className="dbcard" style={{ flex: '2 1 440px' }}>
-              <h3>ເອກະສານຄ້າງ ຕາມຈຳນວນວັນ</h3>
+              <h3>{L('ເອກະສານຄ້າງ ຕາມຈຳນວນວັນ')}</h3>
               <AgingChart values={[0, 1, 2, 3].map((i) => sum((u) => u.aging[i]))} />
             </section>
             <section className="dbcard" style={{ flex: '1 1 280px' }}>
-              <h3>ຄ້າງ / ອະນຸມັດແລ້ວ</h3>
+              <h3>{L('ຄ້າງ / ອະນຸມັດແລ້ວ')}</h3>
               <Donut pending={pending} approved={sum((u) => u.approved)} />
             </section>
           </div>
@@ -158,22 +159,22 @@ export function DashboardPage({
               <table className="rgtbl">
                 <thead>
                   <tr>
-                    <th>ພະແນກ</th>
-                    <th className="num">ຄ້າງ</th>
-                    <th className="num">ຄ້າງເກີນ 7 ວັນ</th>
-                    <th className="num">ອາຍຸສະເລ່ຍຄ້າງ</th>
-                    <th className="num">ອະນຸມັດແລ້ວ</th>
+                    <th>{L('ພະແນກ')}</th>
+                    <th className="num">{L('ຄ້າງ')}</th>
+                    <th className="num">{L('ຄ້າງເກີນ 7 ວັນ')}</th>
+                    <th className="num">{L('ອາຍຸສະເລ່ຍຄ້າງ')}</th>
+                    <th className="num">{L('ອະນຸມັດແລ້ວ')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {shown.map((u) => (
                     <tr key={u.id}>
                       <td>
-                        <b>{u.name_lo}</b>
+                        <b>{nm(u)}</b>
                       </td>
                       <td className="num">{u.pending}</td>
                       <td className="num">{u.over_7 ? <span className="pill bad">{u.over_7}</span> : 0}</td>
-                      <td className="num">{u.pending ? `${u.avg_age} ວັນ` : '—'}</td>
+                      <td className="num">{u.pending ? L('{0} ວັນ', u.avg_age) : '—'}</td>
                       <td className="num">{u.approved}</td>
                     </tr>
                   ))}
@@ -184,7 +185,7 @@ export function DashboardPage({
         </>
       )}
       <div className="dghead" style={{ marginTop: 22 }}>
-        <h2>ຕິດຕາມເອກະສານ</h2>
+        <h2>{L('ຕິດຕາມເອກະສານ')}</h2>
       </div>
       {d.recent.length ? (
         <div className="dbcard recent">
@@ -203,7 +204,7 @@ export function DashboardPage({
           ))}
         </div>
       ) : (
-        <div className="dempty">ຍັງບໍ່ມີຄວາມເຄື່ອນໄຫວ</div>
+        <div className="dempty">{L('ຍັງບໍ່ມີຄວາມເຄື່ອນໄຫວ')}</div>
       )}
     </div>
   );

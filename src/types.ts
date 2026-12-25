@@ -41,7 +41,18 @@ export interface DocType {
   template: { id: number; version: number; body: string; fields: TemplateField[] } | null;
 }
 
-export type Secrecy = 'public' | 'internal' | 'confidential' | 'strictly_secret' | 'board_only';
+export type Secrecy = 'public' | 'internal' | 'confidential' | 'strictly_secret';
+
+export interface SharePerson {
+  user_id: number;
+  full_name: string;
+  display_name: string | null;
+  title: string | null;
+  level: number | null;
+  org_unit: string | null;
+}
+/** A person the document is shared with */
+export type Share = SharePerson & { permission: 'view' | 'comment' };
 
 export interface SeatOption {
   id: number;
@@ -86,11 +97,12 @@ export interface CreateOptions {
   positions: SeatOption[];
   org_units: UnitRef[];
   document_types: DocType[];
-  secrecy_levels: { value: Secrecy; label: string; rank: number; needs_access_code: boolean; allowed: boolean }[];
+  secrecy_levels: { value: Secrecy; label: string; rank: number; needs_access_code: boolean }[];
   doc_levels: { value: number; label: string }[];
   currencies: string[];
   folders: Folder[];
   approver_candidates: Candidate[];
+  share_candidates: SharePerson[];
   merge_fields: string[];
 }
 
@@ -146,6 +158,8 @@ export interface DocumentView {
     created_at: string;
     content?: string;
   } | null;
+  /** everyone it is shared with; empty for people who are only shared with */
+  shares?: Share[];
   route?: { step_order: number; mode: string; seats: RouteSeat[] }[];
   versions?: { id: number; version_label: string; change_note: string | null; created_at: string }[];
   submitted_at: string | null;
@@ -173,6 +187,7 @@ export interface Draft {
   content: string;
   /** each inner array = one step; several seats = they sign at the same time */
   route: number[][];
+  shares: Share[];
   /** page settings from the ຮູບແບບໜ້າ tab, kept in form_data.layout */
   layout: { font: 'phet' | 'sans' | 'serif' | 'tnr' | 'phtn'; lh: number };
 }
@@ -279,7 +294,7 @@ export interface DocRow {
   with: string[];
 }
 
-export type InboxTab = 'waiting' | 'opinions' | 'returned' | 'upcoming' | 'decided';
+export type InboxTab = 'waiting' | 'opinions' | 'returned' | 'shared' | 'upcoming' | 'decided';
 export type Inbox = Record<InboxTab, DocRow[]>;
 export interface Counts {
   waiting: number;
@@ -288,7 +303,7 @@ export interface Counts {
   total: number;
 }
 
-export type EventKind = 'submit' | 'approve' | 'reject' | 'return' | 'step_back' | 'reassign' | 'comment' | 'opinion_ask' | 'opinion';
+export type EventKind = 'submit' | 'approve' | 'reject' | 'return' | 'step_back' | 'reassign' | 'comment' | 'opinion_ask' | 'opinion' | 'share';
 export interface DocEvent {
   id: number;
   kind: EventKind;
@@ -317,7 +332,7 @@ export interface ApprovalView extends DocumentView {
   locked: boolean;
   events: DocEvent[];
   opinions: Opinion[];
-  can: { decide: boolean; step_back: boolean; reassign: boolean; ask: boolean; answer: boolean; comment: boolean };
+  can: { decide: boolean; step_back: boolean; reassign: boolean; ask: boolean; answer: boolean; comment: boolean; share: boolean };
 }
 
 export type Decision = 'approve' | 'reject' | 'return' | 'step_back';

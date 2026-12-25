@@ -1,5 +1,6 @@
 import { useEffect, useState, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import logo from '../assets/apb-logo.png';
+import { L } from '../i18n';
 
 /* The sidebar: the items of Prototype/E-Doc_Platform.html (MODS, SUBS) that have a page here, laid out as a collapsible card */
 
@@ -49,25 +50,25 @@ type Sub = { label: string; view: string; perm?: string };
 type Mod = { id: string; label: string; icon: keyof typeof ICONS; view?: string; subs?: Sub[] };
 
 const MODS: Mod[] = [
-  { id: 'dash', label: 'Dashboard ແລະ ຕິດຕາມ', icon: 'dash', view: 'dash' },
-  { id: 'docs', label: 'ເອກະສານ ແລະ ເລກທີ', icon: 'doc', subs: [{ label: 'ສ້າງເອກະສານ', view: 'docs' }] },
+  { id: 'dash', label: L('Dashboard ແລະ ຕິດຕາມ'), icon: 'dash', view: 'dash' },
+  { id: 'docs', label: L('ເອກະສານ ແລະ ເລກທີ'), icon: 'doc', subs: [{ label: L('ສ້າງເອກະສານ'), view: 'docs' }] },
   {
     id: 'flow',
-    label: 'ສາຍການອະນຸມັດ',
+    label: L('ສາຍການອະນຸມັດ'),
     icon: 'flow',
     subs: [
-      { label: 'ກ່ອງເຂົ້າ', view: 'inbox' },
-      { label: 'ເອກະສານທັງໝົດ', view: 'all' },
-      { label: 'ແບບຟອມ & ສາຍອະນຸມັດ', view: 'forms', perm: 'forms:read' },
+      { label: L('ກ່ອງເຂົ້າ'), view: 'inbox' },
+      { label: L('ເອກະສານທັງໝົດ'), view: 'all' },
+      { label: L('ແບບຟອມ & ສາຍອະນຸມັດ'), view: 'forms', perm: 'forms:read' },
     ],
   },
   {
     id: 'admin',
-    label: 'ຕັ້ງຄ່າ',
+    label: L('ຕັ້ງຄ່າ'),
     icon: 'gear',
     subs: [
-      { label: 'ບົດບາດ ແລະ ສິດ', view: 'roles', perm: 'roles:read' },
-      { label: 'ຜູ້ໃຊ້ ແລະ ບົດບາດ', view: 'users', perm: 'users:read' },
+      { label: L('ບົດບາດ ແລະ ສິດ'), view: 'roles', perm: 'roles:read' },
+      { label: L('ຜູ້ໃຊ້ ແລະ ບົດບາດ'), view: 'users', perm: 'users:read' },
     ],
   },
 ];
@@ -162,16 +163,21 @@ export function Rail({ page, todo, can, go, mini, setMini, onLogout }: Props) {
     return nodes;
   };
 
-  const toggle = mini ? 'ຂະຫຍາຍແຖບເມນູຂ້າງ' : 'ຍຸບແຖບເມນູຂ້າງ';
+  const toggle = mini ? L('ຂະຫຍາຍແຖບເມນູຂ້າງ') : L('ຍຸບແຖບເມນູຂ້າງ');
   return (
     <>
-    <nav className={'rail' + (mini ? ' mini' : '')} aria-label="ເມນູ">
+    <nav className={'rail' + (mini ? ' mini' : '')} aria-label={L('ເມນູ')}>
       <div className="brand">
         <img src={logo} alt="APB" />
         <div className="bt">
-          <b>ທະນາຄານສົ່ງເສີມກະສິກຳ</b>
+          <b>{L('ທະນາຄານສົ່ງເສີມກະສິກຳ')}</b>
           <span>E Document</span>
         </div>
+        <button type="button" className="railtab" aria-expanded={!mini} aria-label={toggle} title={toggle} onClick={() => (setTip(null), setMini(!mini))}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={mini ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'} />
+          </svg>
+        </button>
       </div>
       <div className="list" onScroll={() => setTip(null)}>
         {/* a group with nothing this person may open is left out */}
@@ -179,9 +185,9 @@ export function Rail({ page, todo, can, go, mini, setMini, onLogout }: Props) {
       </div>
       <div className="foot">
         <div className="sep" aria-hidden="true" />
-        <button type="button" className="navi out" onClick={onLogout} {...hint('ອອກຈາກລະບົບ')}>
+        <button type="button" className="navi out" onClick={onLogout} {...hint(L('ອອກຈາກລະບົບ'))}>
           <Icon name="out" />
-          <span className="nt">ອອກຈາກລະບົບ</span>
+          <span className="nt">{L('ອອກຈາກລະບົບ')}</span>
         </button>
       </div>
       {mini && tip && (
@@ -190,12 +196,6 @@ export function Rail({ page, todo, can, go, mini, setMini, onLogout }: Props) {
         </div>
       )}
     </nav>
-    {/* handle on the sidebar's edge; outside it, because the sidebar clips what sticks out */}
-    <button type="button" className="railtab" aria-expanded={!mini} aria-label={toggle} title={toggle} onClick={() => (setTip(null), setMini(!mini))}>
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d={mini ? 'M9 5l7 7-7 7' : 'M15 5l-7 7 7 7'} />
-      </svg>
-    </button>
     </>
   );
 }

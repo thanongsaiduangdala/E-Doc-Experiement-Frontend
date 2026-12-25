@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { DocTable } from '../components/DocTable';
 import type { Inbox, InboxTab } from '../types';
+import { L } from '../i18n';
 
 const TABS: [InboxTab, string, string][] = [
-  ['waiting', 'ລໍຖ້າຂ້ອຍອະນຸມັດ', 'ບໍ່ມີເອກະສານຄ້າງ'],
-  ['opinions', 'ຂໍຄວາມເຫັນຈາກຂ້ອຍ', 'ບໍ່ມີເອກະສານທີ່ຂໍຄວາມເຫັນ'],
-  ['returned', 'ສົ່ງກັບໃຫ້ຂ້ອຍແກ້ໄຂ', 'ບໍ່ມີເອກະສານທີ່ຖືກສົ່ງກັບ'],
-  ['upcoming', 'ຂັ້ນຕໍ່ໄປຂອງຂ້ອຍ', 'ບໍ່ມີເອກະສານທີ່ລໍຖ້າຂັ້ນຂອງທ່ານ'],
-  ['decided', 'ຂ້ອຍພິຈາລະນາແລ້ວ', 'ຍັງບໍ່ມີ'],
+  ['waiting', L('ລໍຖ້າຂ້ອຍອະນຸມັດ'), L('ບໍ່ມີເອກະສານຄ້າງ')],
+  ['opinions', L('ຂໍຄວາມເຫັນຈາກຂ້ອຍ'), L('ບໍ່ມີເອກະສານທີ່ຂໍຄວາມເຫັນ')],
+  ['returned', L('ສົ່ງກັບໃຫ້ຂ້ອຍແກ້ໄຂ'), L('ບໍ່ມີເອກະສານທີ່ຖືກສົ່ງກັບ')],
+  ['shared', L('ແບ່ງປັນໃຫ້ຂ້ອຍ'), L('ຍັງບໍ່ມີເອກະສານທີ່ແບ່ງປັນໃຫ້ທ່ານ')],
+  ['upcoming', L('ຂັ້ນຕໍ່ໄປຂອງຂ້ອຍ'), L('ບໍ່ມີເອກະສານທີ່ລໍຖ້າຂັ້ນຂອງທ່ານ')],
+  ['decided', L('ຂ້ອຍພິຈາລະນາແລ້ວ'), L('ຍັງບໍ່ມີ')],
 ];
 
 /** ກ່ອງເຂົ້າ (prototype v3inbox) */
@@ -29,7 +31,7 @@ export function InboxPage({ reloadKey, onOpen, toast }: { reloadKey: number; onO
   const cur = tab ?? TABS.find(([k]) => k !== 'decided' && data?.[k].length)?.[0] ?? 'waiting';
   return (
     <div className="page adm">
-      <h1>ກ່ອງເຂົ້າ</h1>
+      <h1>{L('ກ່ອງເຂົ້າ')}</h1>
       <div className="stabs" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={cur === k} className={'stab' + (cur === k ? ' on' : '')} onClick={() => setTab(k)}>
@@ -38,7 +40,7 @@ export function InboxPage({ reloadKey, onOpen, toast }: { reloadKey: number; onO
           </button>
         ))}
       </div>
-      {data ? <DocTable rows={data[cur]} onOpen={onOpen} empty={TABS.find((t) => t[0] === cur)![2]} /> : <div className="dempty">ກຳລັງໂຫຼດ…</div>}
+      {data ? <DocTable rows={data[cur]} onOpen={onOpen} empty={TABS.find((t) => t[0] === cur)![2]} /> : <div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div>}
     </div>
   );
 }

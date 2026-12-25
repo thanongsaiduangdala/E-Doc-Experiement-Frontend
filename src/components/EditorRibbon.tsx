@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { L } from '../i18n';
 
 /**
  * Step 2 toolbar, copied from the prototype (rtActs + the V24 ribbon):
@@ -152,7 +153,7 @@ export function EditorRibbon({
   const onImage = (f: File | undefined) => {
     if (!f) return;
     if (f.size > 300_000) {
-      alert('ຮູບໃຫຍ່ເກີນ 300 KB · use a smaller image');
+      alert(L('ຮູບໃຫຍ່ເກີນ 300 KB · use a smaller image'));
       return;
     }
     const rd = new FileReader();
@@ -190,13 +191,13 @@ export function EditorRibbon({
             className="rsel"
             style={{ width: 150 }}
             defaultValue=""
-            title="ຟອນ"
+            title={L('ຟອນ')}
             onChange={(e) => {
               if (e.target.value) run('fontName', e.target.value);
               e.target.value = '';
             }}
           >
-            <option value="">ຟອນ…</option>
+            <option value="">{L('ຟອນ…')}</option>
             {FONT_OPTS.map(([v, l]) => (
               <option key={l} value={v}>
                 {l}
@@ -207,37 +208,37 @@ export function EditorRibbon({
             className="rsel"
             style={{ width: 74 }}
             defaultValue=""
-            title="ຂະໜາດ"
+            title={L('ຂະໜາດ')}
             onChange={(e) => {
               if (e.target.value) setSize(Number(e.target.value));
               e.target.value = '';
             }}
           >
-            <option value="">ຂະໜາດ</option>
+            <option value="">{L('ຂະໜາດ')}</option>
             {RB_SIZES.map((n) => (
               <option key={n} value={n}>
                 {n} px
               </option>
             ))}
           </select>
-          <button type="button" className="fb" title="ເພີ່ມຂະໜາດ" onMouseDown={(e) => e.preventDefault()} onClick={() => stepSize(1)}>
+          <button type="button" className="fb" title={L('ເພີ່ມຂະໜາດ')} onMouseDown={(e) => e.preventDefault()} onClick={() => stepSize(1)}>
             A+
           </button>
-          <button type="button" className="fb" title="ຫຼຸດຂະໜາດ" onMouseDown={(e) => e.preventDefault()} onClick={() => stepSize(-1)}>
+          <button type="button" className="fb" title={L('ຫຼຸດຂະໜາດ')} onMouseDown={(e) => e.preventDefault()} onClick={() => stepSize(-1)}>
             A−
           </button>
         </>,
-        'ຟອນ',
+        L('ຟອນ'),
       )}
       {grp(
         <>
-          {fb('bold', <b>B</b>, 'ໂຕໜາ (Ctrl+B)')}
-          {fb('italic', <i style={{ fontFamily: 'serif' }}>I</i>, 'ໂຕອຽງ (Ctrl+I)')}
-          {fb('underline', <u>U</u>, 'ຂີດກ້ອງ (Ctrl+U)')}
-          {fb('strikeThrough', <s>ab</s>, 'ຂີດທັບ')}
-          {fb('superscript', 'x²', 'ຕົວຍົກ (x²)')}
-          {fb('subscript', 'x₂', 'ຕົວຫ້ອຍ (x₂)')}
-          <label className="fb rcol" style={{ ['--c' as string]: fc }} title="ສີຕົວອັກສອນ" onMouseDown={() => restore()}>
+          {fb('bold', <b>B</b>, L('ໂຕໜາ (Ctrl+B)'))}
+          {fb('italic', <i style={{ fontFamily: 'serif' }}>I</i>, L('ໂຕອຽງ (Ctrl+I)'))}
+          {fb('underline', <u>U</u>, L('ຂີດກ້ອງ (Ctrl+U)'))}
+          {fb('strikeThrough', <s>ab</s>, L('ຂີດທັບ'))}
+          {fb('superscript', 'x²', L('ຕົວຍົກ (x²)'))}
+          {fb('subscript', 'x₂', L('ຕົວຫ້ອຍ (x₂)'))}
+          <label className="fb rcol" style={{ ['--c' as string]: fc }} title={L('ສີຕົວອັກສອນ')} onMouseDown={() => restore()}>
             <b>A</b>
             <input
               type="color"
@@ -248,7 +249,7 @@ export function EditorRibbon({
               }}
             />
           </label>
-          <label className="fb rcol" style={{ ['--c' as string]: hc }} title="ໄຮໄລ້" onMouseDown={() => restore()}>
+          <label className="fb rcol" style={{ ['--c' as string]: hc }} title={L('ໄຮໄລ້')} onMouseDown={() => restore()}>
             <b>▇</b>
             <input
               type="color"
@@ -259,22 +260,22 @@ export function EditorRibbon({
               }}
             />
           </label>
-          {fb('removeFormat', '⌫', 'ລ້າງຮູບແບບ')}
+          {fb('removeFormat', '⌫', L('ລ້າງຮູບແບບ'))}
         </>,
-        'ຕົວອັກສອນ',
+        L('ຕົວອັກສອນ'),
       )}
       {grp(
         <>
-          {fb('insertUnorderedList', '•≡', 'ລາຍການຈຸດ')}
-          {fb('insertOrderedList', '1.', 'ລາຍການເລກ')}
-          {fb('outdent', '⇤', 'ຫຼຸດຍໍ້ໜ້າ')}
-          {fb('indent', '⇥', 'ເພີ່ມຍໍ້ໜ້າ')}
-          {fb('justifyLeft', ic('M2 3h12M2 6.5h8M2 10h12M2 13.5h8'), 'ຊິດຊ້າຍ')}
-          {fb('justifyCenter', ic('M2 3h12M4 6.5h8M2 10h12M4 13.5h8'), 'ຈັດກາງ')}
-          {fb('justifyRight', ic('M2 3h12M6 6.5h8M2 10h12M6 13.5h8'), 'ຊິດຂວາ')}
-          {fb('justifyFull', ic('M2 3h12M2 6.5h12M2 10h12M2 13.5h12'), 'ຈັດເຕັມແນວ')}
+          {fb('insertUnorderedList', '•≡', L('ລາຍການຈຸດ'))}
+          {fb('insertOrderedList', '1.', L('ລາຍການເລກ'))}
+          {fb('outdent', '⇤', L('ຫຼຸດຍໍ້ໜ້າ'))}
+          {fb('indent', '⇥', L('ເພີ່ມຍໍ້ໜ້າ'))}
+          {fb('justifyLeft', ic('M2 3h12M2 6.5h8M2 10h12M2 13.5h8'), L('ຊິດຊ້າຍ'))}
+          {fb('justifyCenter', ic('M2 3h12M4 6.5h8M2 10h12M4 13.5h8'), L('ຈັດກາງ'))}
+          {fb('justifyRight', ic('M2 3h12M6 6.5h8M2 10h12M6 13.5h8'), L('ຊິດຂວາ'))}
+          {fb('justifyFull', ic('M2 3h12M2 6.5h12M2 10h12M2 13.5h12'), L('ຈັດເຕັມແນວ'))}
         </>,
-        'ຫຍໍ້ໜ້າ ແລະ ການຈັດ',
+        L('ຫຍໍ້ໜ້າ ແລະ ການຈັດ'),
       )}
     </>
   );
@@ -291,7 +292,7 @@ export function EditorRibbon({
             e.target.value = '';
           }}
         >
-          <option value="">ແຊກຕົວແປ…</option>
+          <option value="">{L('ແຊກຕົວແປ…')}</option>
           {mergeValues.map(([l, v]) => (
             <option key={l} value={v} disabled={!v}>
               {l}
@@ -299,33 +300,33 @@ export function EditorRibbon({
             </option>
           ))}
         </select>,
-        'ຕົວແປ',
+        L('ຕົວແປ'),
       )}
       {grp(
         <>
           <button type="button" className="btn sm sec" onMouseDown={(e) => e.preventDefault()} onClick={() => table(3, 3)}>
-            ▦ ຕາຕະລາງ 3×3
+            {L('▦ ຕາຕະລາງ 3×3')}
           </button>
           <button type="button" className="btn sm sec" onMouseDown={(e) => e.preventDefault()} onClick={() => table(2, 2)}>
             ▦ 2×2
           </button>
           <button type="button" className="btn sm sec" onMouseDown={(e) => (e.preventDefault(), restore())} onClick={() => imgRef.current?.click()}>
-            🖼 ຮູບພາບ
+            {L('🖼 ຮູບພາບ')}
           </button>
           <input ref={imgRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => (onImage(e.target.files?.[0]), (e.target.value = ''))} />
         </>,
-        'ຕາຕະລາງ ແລະ ຮູບພາບ',
+        L('ຕາຕະລາງ ແລະ ຮູບພາບ'),
       )}
       {grp(
         <>
           <button type="button" className="btn sm sec" onMouseDown={(e) => e.preventDefault()} onClick={() => insertHtml('<hr>')}>
-            ― ເສັ້ນຂັ້ນ
+            {L('― ເສັ້ນຂັ້ນ')}
           </button>
           <button type="button" className="btn sm sec" onMouseDown={(e) => e.preventDefault()} onClick={() => run('insertText', new Date().toLocaleDateString('en-GB'))}>
-            📅 ວັນທີມື້ນີ້
+            {L('📅 ວັນທີມື້ນີ້')}
           </button>
         </>,
-        'ອື່ນໆ',
+        L('ອື່ນໆ'),
       )}
     </>
   );
@@ -334,13 +335,13 @@ export function EditorRibbon({
     <>
       {grp(
         <select className="rsel" style={{ width: 200 }} value={layout.font} onChange={(e) => onLayout({ ...layout, font: e.target.value as PageLayout['font'] })}>
-          <option value="phet">Phetsarath OT (ຄ່າເລີ່ມຕົ້ນ)</option>
+          <option value="phet">{L('Phetsarath OT (ຄ່າເລີ່ມຕົ້ນ)')}</option>
           <option value="sans">Noto Sans Lao</option>
           <option value="serif">Noto Serif Lao</option>
           <option value="tnr">Times New Roman</option>
           <option value="phtn">Phetsarath + Times New Roman</option>
         </select>,
-        'ຟອນທັງໜ້າ',
+        L('ຟອນທັງໜ້າ'),
       )}
       {grp(
         <select className="rsel" style={{ width: 110 }} value={layout.lh} onChange={(e) => onLayout({ ...layout, lh: Number(e.target.value) })}>
@@ -350,13 +351,13 @@ export function EditorRibbon({
             </option>
           ))}
         </select>,
-        'ໄລຍະຫ່າງແຖວ',
+        L('ໄລຍະຫ່າງແຖວ'),
       )}
       {grp(
         <button type="button" className="btn sm sec" onClick={() => onLayout(DEFAULT_LAYOUT)}>
-          ↺ ຄ່າເລີ່ມຕົ້ນ
+          {L('↺ ຄ່າເລີ່ມຕົ້ນ')}
         </button>,
-        'ຣີເຊັດ',
+        L('ຣີເຊັດ'),
       )}
     </>
   );
@@ -366,24 +367,24 @@ export function EditorRibbon({
       <div className="rib">
         <div className="ractbar">
           <span className="edl">
-            <button type="button" className="btn sm sec edexit" onClick={onExit} title="ອອກຈາກໂຕແກ້ໄຂ">
-              ← ອອກ
+            <button type="button" className="btn sm sec edexit" onClick={onExit} title={L('ອອກຈາກໂຕແກ້ໄຂ')}>
+              {L('← ອອກ')}
             </button>
-            <button type="button" className="hbtn" title="ກັບຄືນ (Ctrl+Z)" aria-label="ກັບຄືນ" onMouseDown={(e) => e.preventDefault()} onClick={() => run('undo')}>
+            <button type="button" className="hbtn" title={L('ກັບຄືນ (Ctrl+Z)')} aria-label={L('ກັບຄືນ')} onMouseDown={(e) => e.preventDefault()} onClick={() => run('undo')}>
               {svg(<path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />)}
             </button>
-            <button type="button" className="hbtn" title="ເຮັດຊ້ຳ (Ctrl+Y)" aria-label="ເຮັດຊ້ຳ" onMouseDown={(e) => e.preventDefault()} onClick={() => run('redo')}>
+            <button type="button" className="hbtn" title={L('ເຮັດຊ້ຳ (Ctrl+Y)')} aria-label={L('ເຮັດຊ້ຳ')} onMouseDown={(e) => e.preventDefault()} onClick={() => run('redo')}>
               {svg(<path d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />)}
             </button>
             <span className="redname" title={title}>
-              ✎ {title || 'ເອກະສານໃໝ່'} <span className="rednochip mono">{chip}</span>
+              ✎ {title || L('ເອກະສານໃໝ່')} <span className="rednochip mono">{chip}</span>
             </span>
           </span>
           <span className="edr">
-            <button type="button" className="btn sm sec" onClick={onStep1} title="ເປີດຟອມ ຂັ້ນ 1 (ຂໍ້ມູນເອກະສານ)">
-              ✎ ເປີດຟອມ ຂັ້ນ 1
+            <button type="button" className="btn sm sec" onClick={onStep1} title={L('ເປີດຟອມ ຂັ້ນ 1 (ຂໍ້ມູນເອກະສານ)')}>
+              {L('✎ ເປີດຟອມ ຂັ້ນ 1')}
             </button>
-            <button type="button" className="btn sm sec ibtn2" onClick={onShare} title="ແບ່ງປັນ (Share)">
+            <button type="button" className="btn sm sec ibtn2" onClick={onShare} title={L('ແບ່ງປັນ (Share)')}>
               {svg(
                 <>
                   <circle cx="18" cy="5" r="3" />
@@ -392,19 +393,19 @@ export function EditorRibbon({
                   <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
                 </>,
               )}
-              <span>ແບ່ງປັນ</span>
+              <span>{L('ແບ່ງປັນ')}</span>
             </button>
-            <button type="button" className="btn sm sec ibtn2" disabled={busy} onClick={onSave} title="ບັນທຶກ (Ctrl+S)">
+            <button type="button" className="btn sm sec ibtn2" disabled={busy} onClick={onSave} title={L('ບັນທຶກ (Ctrl+S)')}>
               {svg(
                 <>
                   <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
                   <path d="M17 21v-8H7v8M7 3v5h8" />
                 </>,
               )}
-              <span>ບັນທຶກ</span>
+              <span>{L('ບັນທຶກ')}</span>
             </button>
             <span className="edmw">
-              <button type="button" className="btn sm sec" title="ເພີ່ມເຕີມ" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((m) => !m)}>
+              <button type="button" className="btn sm sec" title={L('ເພີ່ມເຕີມ')} aria-haspopup="menu" aria-expanded={more} onClick={() => setMore((m) => !m)}>
                 ⋯
               </button>
               {more && (
@@ -418,17 +419,17 @@ export function EditorRibbon({
               )}
             </span>
             <button type="button" className="btn sm edprim" onClick={onNext}>
-              ຢືນຢັນ ແລະ ສົ່ງ →
+              {L('ຢືນຢັນ ແລະ ສົ່ງ →')}
             </button>
           </span>
         </div>
         <div className="rtabs" role="tablist">
           {(
             [
-              ['doc', 'ຂໍ້ມູນເອກະສານ'],
-              ['home', 'ໜ້າຫຼັກ'],
-              ['ins', 'ແຊກ'],
-              ['lay', 'ຮູບແບບໜ້າ'],
+              ['doc', L('ຂໍ້ມູນເອກະສານ')],
+              ['home', L('ໜ້າຫຼັກ')],
+              ['ins', L('ແຊກ')],
+              ['lay', L('ຮູບແບບໜ້າ')],
             ] as const
           ).map(([k, l]) => (
             <button
@@ -443,8 +444,8 @@ export function EditorRibbon({
             </button>
           ))}
           <span style={{ flex: 1 }} />
-          <button type="button" className="rtab" onClick={() => setHide((h) => !h)} title="ຍຸບ/ຂະຫຍາຍຣິບບອນ">
-            {hide ? '▾ ຂະຫຍາຍ' : '▴ ຍຸບ'}
+          <button type="button" className="rtab" onClick={() => setHide((h) => !h)} title={L('ຍຸບ/ຂະຫຍາຍຣິບບອນ')}>
+            {hide ? L('▾ ຂະຫຍາຍ') : L('▴ ຍຸບ')}
           </button>
         </div>
         {!hide && <div className="rpan">{tab === 'doc' ? docInfo : tab === 'home' ? home : tab === 'ins' ? insert : lay}</div>}
@@ -475,14 +476,14 @@ export function ZoomBar({ zoom, setZoom }: { zoom: number; setZoom: (z: number) 
   const steps = [50, 67, 75, 90, 100, 110, 125, 150, 175, 200];
   const i = steps.indexOf(zoom);
   return (
-    <div className="zoomb" role="group" aria-label="ຂະໜາດການສະແດງ">
-      <button type="button" disabled={i <= 0} onClick={() => setZoom(steps[Math.max(0, i - 1)])} aria-label="ຫຍໍ້">
+    <div className="zoomb" role="group" aria-label={L('ຂະໜາດການສະແດງ')}>
+      <button type="button" disabled={i <= 0} onClick={() => setZoom(steps[Math.max(0, i - 1)])} aria-label={L('ຫຍໍ້')}>
         −
       </button>
-      <button type="button" className="zv" onClick={() => setZoom(100)} title="ກັບໄປ 100%">
+      <button type="button" className="zv" onClick={() => setZoom(100)} title={L('ກັບໄປ 100%')}>
         {zoom}%
       </button>
-      <button type="button" disabled={i >= steps.length - 1} onClick={() => setZoom(steps[Math.min(steps.length - 1, i + 1)])} aria-label="ຂະຫຍາຍ">
+      <button type="button" disabled={i >= steps.length - 1} onClick={() => setZoom(steps[Math.min(steps.length - 1, i + 1)])} aria-label={L('ຂະຫຍາຍ')}>
         +
       </button>
     </div>

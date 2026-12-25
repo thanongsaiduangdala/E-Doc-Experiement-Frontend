@@ -3,10 +3,12 @@ import { api, ApiError } from '../api';
 import { A4Page, ScaledA4, type PageValues } from '../components/A4Page';
 import { DEFAULT_LAYOUT, EditorRibbon, Ruler, ZoomBar } from '../components/EditorRibbon';
 import { RouteEditor, RouteView } from '../components/RouteEditor';
+import { isOpenClass, ShareDialog, ShareEditor } from '../components/ShareEditor';
 import type { CreateOptions, DocumentView, Draft, Folder, Preview, Secrecy } from '../types';
+import { L, nm, skippedText } from '../i18n';
 
 /** Same three steps as the prototype (ND_STEPS) */
-const ND_STEPS = ['ຂໍ້ມູນເອກະສານ', 'ເນື້ອໃນ', 'ຢືນຢັນ ແລະ ສົ່ງ'];
+const ND_STEPS = [L('ຂໍ້ມູນເອກະສານ'), L('ເນື້ອໃນ'), L('ຢືນຢັນ ແລະ ສົ່ງ')];
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const textToHtml = (t: string) => (t ? t.split('\n').map((l) => (l.trim() ? `<p>${esc(l)}</p>` : '<p><br></p>')).join('') : '');
@@ -28,25 +30,25 @@ function initialDraft(o: CreateOptions, doc?: DocumentView): Draft {
       folder_id: doc.folder?.id ?? null,
       content: doc.current_version?.content ?? '',
       route: (doc.route ?? []).map((s) => s.seats.map((x) => x.position_id)),
+      shares: doc.shares ?? [],
       layout: (doc.form_data?.layout as Draft['layout']) ?? DEFAULT_LAYOUT,
     };
   }
   const type = o.document_types[0];
   const seat = o.positions.find((p) => p.id === o.author.default_position_id) ?? o.positions[0];
-  const allowed = o.secrecy_levels.filter((s) => s.allowed);
-  const sec = allowed.some((s) => s.value === type?.secrecy) ? type.secrecy : (allowed.at(-1)?.value ?? 'internal');
   return {
     document_type_id: type?.id ?? 0,
     position_id: seat?.id ?? null,
     org_unit_id: seat?.org_unit.id ?? o.org_units[0]?.id ?? null,
     title: '',
-    secrecy: sec,
+    secrecy: type?.secrecy ?? 'internal',
     access_code: '',
     doc_level: 4,
     is_urgent: false,
     folder_id: null,
     content: '',
     route: [],
+    shares: [],
     layout: DEFAULT_LAYOUT,
   };
 }
@@ -68,6 +70,9 @@ export function CreateDocument({
   const [pv, setPv] = useState<Preview | null>(null);
   const [errs, setErrs] = useState<Errors>({});
   const [routeOpen, setRouteOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  /** the saved document already has an access code, so it need not be typed again */
+  const [hasCode, setHasCode] = useState(!!editing?.has_access_code);
   const [busy, setBusy] = useState(false);
   const [folders, setFolders] = useState<Folder[]>(opts.folders);
   const [newFolder, setNewFolder] = useState<string | null>(null);
@@ -104,7 +109,7 @@ export function CreateDocument({
               routeAuto.current = next;
               return { ...x, route: data.suggested_route };
             });
-            if (data.route_skipped.length) toast('ຂ້າມຂັ້ນ: ' + data.route_skipped.join(' · '));
+            if (data.route_skipped.length) toast(L('ຂ້າມຂັ້ນ: ') + data.route_skipped.map(skippedText).join(' · '));
           }
           // prototype: switching ແບບຟອມ loads that form's text, unless you already typed your own
           if (!bodyTouched.current || tplFor.current !== d.document_type_id) {
@@ -138,11 +143,11 @@ export function CreateDocument({
 
   function validate(forSubmit: boolean): boolean {
     const e: Errors = {};
-    if (!d.title.trim()) e.title = 'ໃສ່ຫົວເລື່ອງກ່ອນ';
-    if (secInfo?.needs_access_code && !d.access_code && !editing?.has_access_code) e.code = 'ຕັ້ງລະຫັດ 4–12 ຕົວ';
-    else if (d.access_code && (d.access_code.length < 4 || d.access_code.length > 12)) e.code = 'ລະຫັດ 4–12 ຕົວ';
-    if (!unit) e.unit = 'ເລືອກພະແນກ';
-    if (forSubmit && !d.route.length) e.route = 'ເລືອກຜູ້ອະນຸມັດຢ່າງໜ້ອຍ 1 ຄົນ';
+    if (!d.title.trim()) e.title = L('ໃສ່ຫົວເລື່ອງກ່ອນ');
+    if (secInfo?.needs_access_code && !d.access_code && !hasCode) e.code = L('ຕັ້ງລະຫັດ 4–12 ຕົວ');
+    else if (secInfo?.needs_access_code && d.access_code && (d.access_code.length < 4 || d.access_code.length > 12)) e.code = L('ລະຫັດ 4–12 ຕົວ');
+    if (!unit) e.unit = L('ເລືອກພະແນກ');
+    if (forSubmit && !d.route.length) e.route = L('ເລືອກຜູ້ອະນຸມັດຢ່າງໜ້ອຍ 1 ຄົນ');
     setErrs(e);
     return !Object.keys(e).length;
   }
@@ -171,8 +176,9 @@ export function CreateDocument({
         ({ data: doc, message: msg } = await api.create(d, submit));
       }
       setChanged(true);
+      setHasCode(doc.has_access_code);
       if (submit) {
-        toast(`✓ ${msg} · ເລກທີ ${doc.doc_number}`);
+        toast(L('✓ {0} · ເລກທີ {1}', msg, doc.doc_number));
         onClose(true);
       } else {
         setD((x) => ({ ...x, id: doc.id, access_code: '' }));
@@ -211,17 +217,20 @@ export function CreateDocument({
     </div>
   );
   const noChip = (
-    <span className="ndnochip" title="ເລກທີເອກະສານ · ລະບົບອອກໃຫ້ອັດຕະໂນມັດເມື່ອສົ່ງອະນຸມັດ">
-      ເລກທີ <span className="mono">{docNo}</span> {!editing?.doc_number && '(ຍັງບໍ່ອອກເລກ)'}
+    <span className="ndnochip" title={L('ເລກທີເອກະສານ · ລະບົບອອກໃຫ້ອັດຕະໂນມັດເມື່ອສົ່ງອະນຸມັດ')}>
+      {L('ເລກທີ')}{' '}<span className="mono">{docNo}</span> {!editing?.doc_number && L('(ຍັງບໍ່ອອກເລກ)')}
     </span>
   );
   const close = () => onClose(changed);
-  const folderName = d.folder_id ? (folders.find((f) => f.id === d.folder_id)?.name_lo ?? '') : 'ທົ່ວໄປ';
+  const folderName = d.folder_id ? (nm(folders.find((f) => f.id === d.folder_id)) ?? '') : L('ທົ່ວໄປ');
+
+  // prototype ndWhoPlace: under ຊັ້ນຄວາມລັບ for Confidential / Restricted, inside ເພີ່ມເຕີມ otherwise
+  const shareBox = <ShareEditor shares={d.shares} people={opts.share_candidates} secrecy={d.secrecy} onChange={(s) => set('shares', s)} />;
 
   // ------------------------------------------------------------ step 1 · ຂໍ້ມູນເອກະສານ
   const step1 = (
     <div className="ndmo">
-      <div className="ndmd" role="dialog" aria-modal="true" aria-label="ຂັ້ນ 1 · ຂໍ້ມູນເອກະສານ">
+      <div className="ndmd" role="dialog" aria-modal="true" aria-label={L('ຂັ້ນ 1 · ຂໍ້ມູນເອກະສານ')}>
         <div className="ndmh">
           {stepper}
           {noChip}
@@ -230,11 +239,11 @@ export function CreateDocument({
           <div className="ndmf">
             <div className="nd1dept">
               <span>
-                ຜູ້ສ້າງ: <b>{opts.author.full_name}</b>
+                {L('ຜູ້ສ້າງ:')}{' '}<b>{opts.author.full_name}</b>
               </span>
               {opts.positions.length > 1 && !editing ? (
                 <label>
-                  ຕຳແໜ່ງ:{' '}
+                  {L('ຕຳແໜ່ງ:')}{' '}
                   <select
                     value={d.position_id ?? ''}
                     onChange={(e) => {
@@ -245,7 +254,7 @@ export function CreateDocument({
                     {opts.positions.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.title}
-                        {p.is_acting ? ' (ຮັກສາການ)' : ''}
+                        {p.is_acting ? L(' (ຮັກສາການ)') : ''}
                       </option>
                     ))}
                   </select>
@@ -253,47 +262,47 @@ export function CreateDocument({
               ) : (
                 seat && (
                   <span>
-                    ຕຳແໜ່ງ: <b>{seat.title}</b>
+                    {L('ຕຳແໜ່ງ:')}{' '}<b>{seat.title}</b>
                   </span>
                 )
               )}
               {canPickUnit ? (
                 <label>
-                  ພະແນກ:{' '}
+                  {L('ພະແນກ:')}{' '}
                   <select value={d.org_unit_id ?? ''} onChange={(e) => set('org_unit_id', Number(e.target.value))}>
                     {opts.org_units.map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.name_lo}
+                        {nm(u)}
                       </option>
                     ))}
                   </select>
                 </label>
               ) : (
                 <span>
-                  ພະແນກ: <b>{unit?.name_lo}</b>
+                  {L('ພະແນກ:')}{' '}<b>{nm(unit)}</b>
                 </span>
               )}
             </div>
 
             <div className="row">
               <label className="field" style={{ flex: '1 1 170px' }}>
-                <span>ແບບຟອມ</span>
+                <span>{L('ແບບຟອມ')}</span>
                 <select value={d.document_type_id} disabled={!!editing} onChange={(e) => set('document_type_id', Number(e.target.value))}>
                   {opts.document_types.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.name_lo}
+                      {nm(t)}
                     </option>
                   ))}
                 </select>
                 <div className="ndslot" />
               </label>
               <label className={'field' + (errs.title ? ' bad' : '')} style={{ flex: '2 1 280px' }}>
-                <span>ຫົວເລື່ອງ *</span>
+                <span>{L('ຫົວເລື່ອງ *')}</span>
                 <input
                   value={d.title}
                   autoFocus
                   maxLength={255}
-                  placeholder="ເຊັ່ນ: ບົດສະເໜີຈັດຊື້ຄອມພິວເຕີ"
+                  placeholder={L('ເຊັ່ນ: ບົດສະເໜີຈັດຊື້ຄອມພິວເຕີ')}
                   onChange={(e) => set('title', e.target.value)}
                 />
                 <div className="ndslot">{errs.title}</div>
@@ -302,12 +311,11 @@ export function CreateDocument({
 
             <div className="row">
               <label className="field" style={{ flex: '0 1 260px' }}>
-                <span>ຊັ້ນຄວາມລັບ</span>
+                <span>{L('ຊັ້ນຄວາມລັບ')}</span>
                 <select value={d.secrecy} onChange={(e) => set('secrecy', e.target.value as Secrecy)}>
                   {opts.secrecy_levels.map((s) => (
-                    <option key={s.value} value={s.value} disabled={!s.allowed}>
+                    <option key={s.value} value={s.value}>
                       {s.label}
-                      {s.allowed ? '' : ' — ບໍ່ມີສິດ'}
                     </option>
                   ))}
                 </select>
@@ -316,12 +324,12 @@ export function CreateDocument({
               {secInfo?.needs_access_code && (
                 <div className="ndcodebox">
                   <label className={'field' + (errs.code ? ' bad' : '')}>
-                    <span>🔑 ລະຫັດເປີດເອກະສານ (4–12 ຕົວ) *</span>
+                    <span>{L('🔑 ລະຫັດເປີດເອກະສານ (4–12 ຕົວ) *')}</span>
                     <input
                       maxLength={12}
                       autoComplete="off"
                       value={d.access_code}
-                      placeholder={editing?.has_access_code ? 'ຕັ້ງແລ້ວ · ໃສ່ໃໝ່ເພື່ອປ່ຽນ' : 'ຕັ້ງລະຫັດ'}
+                      placeholder={hasCode ? L('ຕັ້ງແລ້ວ · ໃສ່ໃໝ່ເພື່ອປ່ຽນ') : L('ຕັ້ງລະຫັດ')}
                       onChange={(e) => set('access_code', e.target.value)}
                     />
                     <div className="ndslot">{errs.code}</div>
@@ -330,13 +338,15 @@ export function CreateDocument({
               )}
             </div>
 
+            {!isOpenClass(d.secrecy) && <div className="wzsub">{shareBox}</div>}
+
             <div className="wzsub">
               <div className="xrvh">
-                <b style={{ fontSize: 13 }}>ຜູ້ອະນຸມັດ / ຜູ້ເຊັນ ຕາມລຳດັບ *</b>
-                {d.route.length > 0 && <span className="pill gray">{d.route.length} ຂັ້ນ</span>}
+                <b style={{ fontSize: 13 }}>{L('ຜູ້ອະນຸມັດ / ຜູ້ເຊັນ ຕາມລຳດັບ *')}</b>
+                {d.route.length > 0 && <span className="pill gray">{L('{0} ຂັ້ນ', d.route.length)}</span>}
                 <span className="sp" />
                 <button type="button" className="btn sm sec" onClick={() => setRouteOpen(true)}>
-                  ✎ ແກ້ໄຂຜູ້ອະນຸມັດ
+                  {L('✎ ແກ້ໄຂຜູ້ອະນຸມັດ')}
                 </button>
               </div>
               <RouteView route={d.route} cands={cands} />
@@ -345,15 +355,14 @@ export function CreateDocument({
 
             <details className="nd1more">
               <summary>
-                <b>ເພີ່ມເຕີມ</b>{' '}
+                <b>{L('ເພີ່ມເຕີມ')}</b>{' '}
                 <span className="muted">
-                  · ເກັບໃນ: {folderName}
-                  {d.is_urgent ? ' · ⚡ ດ່ວນ' : ''} · ລະດັບ: {opts.doc_levels.find((l) => l.value === d.doc_level)?.label}
+                  {L('· ເກັບໃນ: {0} · ລະດັບ: {1}', folderName, opts.doc_levels.find((l) => l.value === d.doc_level)?.label)}
                 </span>
               </summary>
               <div className="row" style={{ marginTop: 8 }}>
                 <label className="field" style={{ flex: '1 1 220px' }}>
-                  <span>ເກັບໃນ Folder</span>
+                  <span>{L('ເກັບໃນ Folder')}</span>
                   <select
                     value={newFolder !== null ? 'new' : (d.folder_id ?? '')}
                     onChange={(e) => {
@@ -364,18 +373,18 @@ export function CreateDocument({
                       }
                     }}
                   >
-                    <option value="">📁 ທົ່ວໄປ</option>
+                    <option value="">{L('📁 ທົ່ວໄປ')}</option>
                     {folders.map((f) => (
                       <option key={f.id} value={f.id}>
-                        📁 {f.name_lo}
+                        📁 {nm(f)}
                       </option>
                     ))}
-                    <option value="new">＋ ສ້າງແຟ້ມໃໝ່…</option>
+                    <option value="new">{L('＋ ສ້າງແຟ້ມໃໝ່…')}</option>
                   </select>
                 </label>
                 {newFolder !== null && (
                   <label className="field" style={{ flex: '1 1 220px' }}>
-                    <span>ຊື່ແຟ້ມໃໝ່</span>
+                    <span>{L('ຊື່ແຟ້ມໃໝ່')}</span>
                     <div style={{ display: 'flex', gap: 6 }}>
                       <input
                         value={newFolder}
@@ -384,13 +393,13 @@ export function CreateDocument({
                         onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addFolder())}
                       />
                       <button type="button" className="btn sm" onClick={addFolder}>
-                        ສ້າງ
+                        {L('ສ້າງ')}
                       </button>
                     </div>
                   </label>
                 )}
                 <label className="field" style={{ flex: '1 1 220px' }}>
-                  <span>ລະດັບເອກະສານ</span>
+                  <span>{L('ລະດັບເອກະສານ')}</span>
                   <select value={d.doc_level} onChange={(e) => set('doc_level', Number(e.target.value))}>
                     {opts.doc_levels.map((l) => (
                       <option key={l.value} value={l.value}>
@@ -400,26 +409,24 @@ export function CreateDocument({
                   </select>
                 </label>
               </div>
-              <label className="chk" style={{ marginTop: 10 }}>
-                <input type="checkbox" checked={d.is_urgent} onChange={(e) => set('is_urgent', e.target.checked)} /> ⚡ ດ່ວນ (ແຈ້ງເຕືອນທາງ SMS)
-              </label>
+              {isOpenClass(d.secrecy) && <div style={{ marginTop: 10 }}>{shareBox}</div>}
             </details>
           </div>
           <div className="ndmp">
             <div className="ndmph">
-              <b>ຕົວຢ່າງ (A4)</b>
-              <span className="muted">ເຕັມຂະໜາດໃນຂັ້ນ 2</span>
+              <b>{L('ຕົວຢ່າງ (A4)')}</b>
+              <span className="muted">{L('ເຕັມຂະໜາດໃນຂັ້ນ 2')}</span>
             </div>
             <ScaledA4 v={page} />
           </div>
         </div>
         <div className="ndmft">
-          {d.id && <span className="muted sp">ສະບັບຮ່າງ #{d.id} · ບັນທຶກແລ້ວ</span>}
+          {d.id && <span className="muted sp">{L('ສະບັບຮ່າງ #{0} · ບັນທຶກແລ້ວ', d.id)}</span>}
           <button className="btn sec" onClick={close}>
-            ຍົກເລີກ
+            {L('ຍົກເລີກ')}
           </button>
           <button className="btn" onClick={() => goto(2)}>
-            ຕໍ່ໄປ →
+            {L('ຕໍ່ໄປ →')}
           </button>
         </div>
       </div>
@@ -462,24 +469,24 @@ export function CreateDocument({
   const docInfo = (
     <div className="rfwrap">
       <label className="field rf" style={{ flex: '0 1 170px' }}>
-        <span>ແບບຟອມ</span>
-        <select value={d.document_type_id} disabled title="ປ່ຽນແບບຟອມໄດ້ໃນຂັ້ນ 1">
+        <span>{L('ແບບຟອມ')}</span>
+        <select value={d.document_type_id} disabled title={L('ປ່ຽນແບບຟອມໄດ້ໃນຂັ້ນ 1')}>
           {opts.document_types.map((t) => (
             <option key={t.id} value={t.id}>
-              {t.name_lo}
+              {nm(t)}
             </option>
           ))}
         </select>
       </label>
       <label className="field rf" style={{ flex: '1 1 260px' }}>
-        <span>ຫົວເລື່ອງ *</span>
-        <input value={d.title} placeholder="ເຊັ່ນ: ບົດສະເໜີຈັດຊື້ຄອມພິວເຕີ" onChange={(e) => set('title', e.target.value)} />
+        <span>{L('ຫົວເລື່ອງ *')}</span>
+        <input value={d.title} placeholder={L('ເຊັ່ນ: ບົດສະເໜີຈັດຊື້ຄອມພິວເຕີ')} onChange={(e) => set('title', e.target.value)} />
       </label>
       <label className="field rf" style={{ flex: '0 1 220px' }}>
-        <span>ຊັ້ນຄວາມລັບ</span>
+        <span>{L('ຊັ້ນຄວາມລັບ')}</span>
         <select value={d.secrecy} onChange={(e) => set('secrecy', e.target.value as Secrecy)}>
           {opts.secrecy_levels.map((s) => (
-            <option key={s.value} value={s.value} disabled={!s.allowed}>
+            <option key={s.value} value={s.value}>
               {s.label}
             </option>
           ))}
@@ -487,32 +494,32 @@ export function CreateDocument({
       </label>
       <div className="rfmeta">
         <span className="rfdept">
-          ສ້າງໃນນາມ: <b>{unit?.name_lo}</b>
+          {L('ສ້າງໃນນາມ:')}{' '}<b>{nm(unit)}</b>
         </span>
-        <span className="rfchip" title="ເລກທີເອກະສານ · ອອກເມື່ອສົ່ງອະນຸມັດ">
-          ເລກທີ: <b className="mono">{docNo}</b>
+        <span className="rfchip" title={L('ເລກທີເອກະສານ · ອອກເມື່ອສົ່ງອະນຸມັດ')}>
+          {L('ເລກທີ:')}{' '}<b className="mono">{docNo}</b>
           {d.id ? ` · ID D${d.id}` : ''}
         </span>
         <button type="button" className="btn sm sec" onClick={() => setStep(1)}>
-          ⚙ ເປີດຟອມ ຂັ້ນ 1
+          {L('⚙ ເປີດຟອມ ຂັ້ນ 1')}
         </button>
       </div>
     </div>
   );
   const mergeList: [string, string][] = [
-    ['ຊື່ຜູ້ສ້າງ', opts.author.full_name],
-    ['ຕຳແໜ່ງ', seat?.title ?? ''],
-    ['ພະແນກ', unit?.name_lo ?? ''],
-    ['ວັນທີ', pv?.merge_values.Current_Date ?? ''],
-    ['ເລກທີ', docNo],
-    ['ຫົວເລື່ອງ', d.title],
-    ['ແບບຟອມ', type.name_lo],
+    [L('ຊື່ຜູ້ສ້າງ'), opts.author.full_name],
+    [L('ຕຳແໜ່ງ'), seat?.title ?? ''],
+    [L('ພະແນກ'), unit?.name_lo ?? ''],
+    [L('ວັນທີ'), pv?.merge_values.Current_Date ?? ''],
+    [L('ເລກທີ'), docNo],
+    [L('ຫົວເລື່ອງ'), d.title],
+    [L('ແບບຟອມ'), type.name_lo],
   ];
   const workspace = (
     <div className="nws">
       <EditorRibbon
         title={d.title}
-        chip={d.id ? `D${d.id}` : 'ໃໝ່'}
+        chip={d.id ? `D${d.id}` : L('ໃໝ່')}
         busy={busy}
         docInfo={docInfo}
         layout={d.layout}
@@ -521,12 +528,12 @@ export function CreateDocument({
         onChange={syncFromPage}
         onExit={close}
         onStep1={() => setStep(1)}
-        onShare={() => toast('ແບ່ງປັນ: ຍັງບໍ່ມີໃນ API (demo) · sharing is not in the API yet')}
+        onShare={() => setShareOpen(true)}
         onSave={() => save(false)}
         onNext={() => goto(3)}
         moreItems={[
-          ['💾 ບັນທຶກ ແລະ ປິດ', async () => { if (await save(false)) onClose(true); }],
-          ['✕ ປິດໂດຍບໍ່ບັນທຶກ', close],
+          [L('💾 ບັນທຶກ ແລະ ປິດ'), async () => { if (await save(false)) onClose(true); }],
+          [L('✕ ປິດໂດຍບໍ່ບັນທຶກ'), close],
         ]}
       />
       <button id="ws-save" hidden onClick={() => save(false)} />
@@ -551,76 +558,80 @@ export function CreateDocument({
   // ------------------------------------------------------------ step 3 · ຢືນຢັນ ແລະ ສົ່ງ
   const step3 = (
     <div className="ndmo">
-      <div className="ndmd sm" role="dialog" aria-modal="true" aria-label="ຂັ້ນ 3 · ຢືນຢັນ ແລະ ສົ່ງ">
+      <div className="ndmd sm" role="dialog" aria-modal="true" aria-label={L('ຂັ້ນ 3 · ຢືນຢັນ ແລະ ສົ່ງ')}>
         <div className="ndmh">
           {stepper}
-          <button type="button" className="ndx" onClick={() => setStep(2)} title="ປິດ ກັບໄປແກ້ເອກະສານ" aria-label="ປິດ">
+          <button type="button" className="ndx" onClick={() => setStep(2)} title={L('ປິດ ກັບໄປແກ້ເອກະສານ')} aria-label={L('ປິດ')}>
             ✕
           </button>
         </div>
         <div className="ndmb one">
           <div className="ndmf">
             <h2 className="s3title">{ND_STEPS[2]}</h2>
-            <p className="s3help">ກວດຂໍ້ມູນທັງໝົດກ່ອນສົ່ງ. ກົດ “ແກ້ໄຂ” ເພື່ອກັບໄປແກ້ຢູ່ຂັ້ນ 1 ຫຼື ຂັ້ນ 2.</p>
+            <p className="s3help">{L('ກວດຂໍ້ມູນທັງໝົດກ່ອນສົ່ງ. ກົດ “ແກ້ໄຂ” ເພື່ອກັບໄປແກ້ຢູ່ຂັ້ນ 1 ຫຼື ຂັ້ນ 2.')}</p>
             <div className="s3sec">
-              <h3>ຂໍ້ມູນເອກະສານ</h3>
+              <h3>{L('ຂໍ້ມູນເອກະສານ')}</h3>
               <button className="btn link" onClick={() => setStep(1)}>
-                ✎ ແກ້ໄຂ
+                {L('✎ ແກ້ໄຂ')}
               </button>
             </div>
             <table className="s3tbl">
               <tbody>
                 <tr>
-                  <th>ຫົວເລື່ອງ</th>
+                  <th>{L('ຫົວເລື່ອງ')}</th>
                   <td>
                     <b>{d.title}</b>
                   </td>
                 </tr>
                 <tr>
-                  <th>ແບບຟອມ</th>
-                  <td>{type.name_lo}</td>
+                  <th>{L('ແບບຟອມ')}</th>
+                  <td>{nm(type)}</td>
                 </tr>
                 <tr>
-                  <th>ເລກທີ</th>
+                  <th>{L('ເລກທີ')}</th>
                   <td>
-                    <span className="mono">{docNo}</span> <span className="muted">(ອອກເລກແທ້ເມື່ອກົດ “ສົ່ງອະນຸມັດ”)</span>
+                    <span className="mono">{docNo}</span> <span className="muted">{L('(ອອກເລກແທ້ເມື່ອກົດ “ສົ່ງອະນຸມັດ”)')}</span>
                   </td>
                 </tr>
                 <tr>
-                  <th>ຜູ້ສ້າງ · ພະແນກ</th>
+                  <th>{L('ຜູ້ສ້າງ · ພະແນກ')}</th>
                   <td>
                     {opts.author.full_name}
-                    {seat ? ` (${seat.title})` : ''} · {unit?.name_lo}
+                    {seat ? ` (${seat.title})` : ''} · {nm(unit)}
                   </td>
                 </tr>
                 <tr>
-                  <th>ຊັ້ນຄວາມລັບ</th>
+                  <th>{L('ຊັ້ນຄວາມລັບ')}</th>
                   <td>
                     {secInfo?.label}
-                    {secInfo?.needs_access_code && <span className="pill warn" style={{ marginLeft: 8 }}>🔑 ມີລະຫັດເປີດ</span>}
+                    {secInfo?.needs_access_code && <span className="pill warn" style={{ marginLeft: 8 }}>{L('🔑 ມີລະຫັດເປີດ')}</span>}
                   </td>
                 </tr>
                 <tr>
-                  <th>ເກັບໃນ · ດ່ວນ</th>
+                  <th>{L('ແບ່ງປັນໃຫ້')}</th>
+                  <td>{d.shares.map((s) => s.display_name || s.full_name).join(', ') || '—'}</td>
+                </tr>
+                <tr>
+                  <th>{L('ເກັບໃນ')}</th>
                   <td>
-                    📁 {folderName} · {d.is_urgent ? '⚡ ດ່ວນ' : 'ບໍ່ດ່ວນ'}
+                    📁 {folderName}
                   </td>
                 </tr>
               </tbody>
             </table>
             <div className="s3sec">
-              <h3>ເນື້ອໃນ</h3>
+              <h3>{L('ເນື້ອໃນ')}</h3>
               <button className="btn link" onClick={() => setStep(2)}>
-                ✎ ແກ້ໄຂ
+                {L('✎ ແກ້ໄຂ')}
               </button>
             </div>
             <div style={{ maxWidth: 300 }}>
               <ScaledA4 v={page} maxHeight={260} />
             </div>
             <div className="s3sec">
-              <h3>ຜູ້ອະນຸມັດ / ຜູ້ເຊັນ ຕາມລຳດັບ</h3>
+              <h3>{L('ຜູ້ອະນຸມັດ / ຜູ້ເຊັນ ຕາມລຳດັບ')}</h3>
               <button className="btn link" onClick={() => (setStep(1), setRouteOpen(true))}>
-                ✎ ແກ້ໄຂ
+                {L('✎ ແກ້ໄຂ')}
               </button>
             </div>
             <RouteView route={d.route} cands={cands} />
@@ -628,14 +639,14 @@ export function CreateDocument({
         </div>
         <div className="ndmft">
           <button className="btn sec" onClick={() => setStep(2)}>
-            ← ກັບໄປແກ້ເອກະສານ
+            {L('← ກັບໄປແກ້ເອກະສານ')}
           </button>
           <span className="sp" />
           <button className="btn sec" disabled={busy} onClick={() => save(false)}>
-            💾 ບັນທຶກສະບັບຮ່າງ
+            {L('💾 ບັນທຶກສະບັບຮ່າງ')}
           </button>
           <button className="btn" disabled={busy} onClick={() => save(true)}>
-            {busy ? 'ກຳລັງສົ່ງ…' : 'ສົ່ງອະນຸມັດ'}
+            {busy ? L('ກຳລັງສົ່ງ…') : L('ສົ່ງອະນຸມັດ')}
           </button>
         </div>
       </div>
@@ -647,6 +658,36 @@ export function CreateDocument({
       {step >= 2 && workspace}
       {step === 1 && step1}
       {step === 3 && step3}
+      {shareOpen && (
+        <ShareDialog
+          initial={d.shares}
+          people={opts.share_candidates}
+          secrecy={d.secrecy}
+          ok={L('✓ ຕົກລົງ')}
+          busy={busy}
+          onClose={() => setShareOpen(false)}
+          onSave={async (shares) => {
+            setShareOpen(false);
+            if (!d.id) {
+              set('shares', shares);
+              toast(L('ຈະແບ່ງປັນເມື່ອບັນທຶກເອກະສານ'));
+              return;
+            }
+            // already saved: share right away, without saving the text being typed
+            setBusy(true);
+            try {
+              const { data, message } = await api.setShares(d.id, shares);
+              set('shares', data.shares ?? shares);
+              setChanged(true);
+              toast(`✓ ${message}`);
+            } catch (e) {
+              toast((e as ApiError).message, true);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
     </>
   );
 }

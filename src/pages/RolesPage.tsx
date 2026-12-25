@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
 import { CLEARANCE, Fab, hasWords, Modal, PermChips, SearchBar, Shield, toMatrix, type FilterValue } from '../components/AdminUi';
 import type { PermissionRow, Role, RoleInput } from '../types';
+import { L, lang, pick } from '../i18n';
 
 type Toast = (m: string, bad?: boolean) => void;
 const NEW = '__new__';
@@ -37,16 +38,16 @@ export function RolesPage({ can, toast, onChanged }: { can: (p: string) => boole
 
   const val = (r: Role): Record<string, string> => ({ type: r.is_system ? 'sys' : 'own', mfa: r.mfa_required ? 'on' : 'off' });
   const passes = (r: Role, skip?: string) => ['type', 'mfa'].every((k) => k === skip || !filter[k]?.length || filter[k].includes(val(r)[k]));
-  const found = (roles ?? []).filter((r) => hasWords([r.name, r.code, r.description, ...r.permissions].join(' '), q));
+  const found = (roles ?? []).filter((r) => hasWords([r.name, L(r.name), L(r.description ?? ''), r.code, r.description, ...r.permissions].join(' '), q));
   const list = found.filter((r) => passes(r));
   const opt = (k: string, value: string, label: string) => ({ value, label, count: found.filter((r) => passes(r, k) && val(r)[k] === value).length });
 
   async function remove(r: Role) {
-    if (r.user_count) return toast(`ມີຜູ້ໃຊ້ ${r.user_count} ຄົນໃຊ້ບົດບາດນີ້ · ປ່ຽນບົດບາດໃຫ້ເຂົາກ່ອນ ແລ້ວຈຶ່ງລຶບ`, true);
-    if (!window.confirm(`ລຶບບົດບາດ "${r.name}"?`)) return;
+    if (r.user_count) return toast(L('ມີຜູ້ໃຊ້ {0} ຄົນໃຊ້ບົດບາດນີ້ · ປ່ຽນບົດບາດໃຫ້ເຂົາກ່ອນ ແລ້ວຈຶ່ງລຶບ', r.user_count), true);
+    if (!window.confirm(L('ລຶບບົດບາດ "{0}"?', L(r.name)))) return;
     try {
       await api.deleteRole(r.id);
-      toast('ລຶບບົດບາດແລ້ວ');
+      toast(L('ລຶບບົດບາດແລ້ວ'));
       load();
       onChanged();
     } catch (e) {
@@ -56,58 +57,58 @@ export function RolesPage({ can, toast, onChanged }: { can: (p: string) => boole
 
   return (
     <div className="page adm">
-      <h1>ບົດບາດ ແລະ ສິດ</h1>
+      <h1>{L('ບົດບາດ ແລະ ສິດ')}</h1>
       <SearchBar
         q={q}
         onQ={setQ}
-        placeholder="ຄົ້ນຫາ ຊື່ບົດບາດ / ສິດ…"
+        placeholder={L('ຄົ້ນຫາ ຊື່ບົດບາດ / ສິດ…')}
         value={filter}
         onChange={setFilter}
-        resultLabel={`ສະແດງ ${list.length} ບົດບາດ`}
+        resultLabel={L('ສະແດງ {0} ບົດບາດ', list.length)}
         sections={[
-          { key: 'type', label: 'ປະເພດ', options: [opt('type', 'sys', 'ບົດບາດລະບົບ'), opt('type', 'own', 'ກຳນົດເອງ')] },
-          { key: 'mfa', label: 'MFA', options: [opt('mfa', 'on', 'ຕ້ອງ MFA'), opt('mfa', 'off', 'ບໍ່ຕ້ອງ MFA')] },
+          { key: 'type', label: L('ປະເພດ'), options: [opt('type', 'sys', L('ບົດບາດລະບົບ')), opt('type', 'own', L('ກຳນົດເອງ'))] },
+          { key: 'mfa', label: 'MFA', options: [opt('mfa', 'on', L('ຕ້ອງ MFA')), opt('mfa', 'off', L('ບໍ່ຕ້ອງ MFA'))] },
         ]}
       />
       {roles === null ? (
-        <div className="dempty">ກຳລັງໂຫຼດ…</div>
+        <div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div>
       ) : !list.length ? (
-        <div className="dempty">ບໍ່ພົບບົດບາດ</div>
+        <div className="dempty">{L('ບໍ່ພົບບົດບາດ')}</div>
       ) : (
         <div className="rgtcard">
           <table className="rgtbl">
             <thead>
               <tr>
-                <th>ບົດບາດ</th>
-                <th>ປະເພດ</th>
-                <th>ສິດ (Permissions)</th>
-                <th>ຜູ້ໃຊ້</th>
-                <th className="rpact">ຈັດການ</th>
+                <th>{L('ບົດບາດ')}</th>
+                <th>{L('ປະເພດ')}</th>
+                <th>{L('ສິດ (Permissions)')}</th>
+                <th>{L('ຜູ້ໃຊ້')}</th>
+                <th className="rpact">{L('ຈັດການ')}</th>
               </tr>
             </thead>
             <tbody>
               {list.map((r) => (
                 <tr key={r.id}>
                   <td className="rpname">
-                    <Shield /> <b>{r.name}</b>
+                    <Shield /> <b>{L(r.name)}</b>
                     <small>
                       ID: {r.code}
-                      {r.description && ` · ${r.description}`}
+                      {r.description && ` · ${L(r.description)}`}
                     </small>
-                    {r.mfa_required && <small className="rpmfa">🔐 ຕ້ອງ MFA</small>}
+                    {r.mfa_required && <small className="rpmfa">{L('🔐 ຕ້ອງ MFA')}</small>}
                   </td>
-                  <td>{r.is_system ? <span className="rpsys">🔒 ບົດບາດລະບົບ</span> : <span className="rpcus">ກຳນົດເອງ</span>}</td>
+                  <td>{r.is_system ? <span className="rpsys">{L('🔒 ບົດບາດລະບົບ')}</span> : <span className="rpcus">{L('ກຳນົດເອງ')}</span>}</td>
                   <td>
                     <PermChips permissions={r.permissions} clearance={r.clearance} />
                   </td>
-                  <td className="rpcnt">{r.user_count} ຄົນ</td>
+                  <td className="rpcnt">{L('{0} ຄົນ', r.user_count)}</td>
                   <td className="rpact">
                     <button type="button" className="rpbtn" onClick={() => setEdit(r)}>
-                      {can('roles:update') ? 'ແກ້ໄຂ' : 'ເບິ່ງ'}
+                      {can('roles:update') ? L('ແກ້ໄຂ') : L('ເບິ່ງ')}
                     </button>{' '}
                     {can('roles:delete') && !r.is_system && (
                       <button type="button" className="rpbtn del" onClick={() => remove(r)}>
-                        ລຶບ
+                        {L('ລຶບ')}
                       </button>
                     )}
                   </td>
@@ -117,7 +118,7 @@ export function RolesPage({ can, toast, onChanged }: { can: (p: string) => boole
           </table>
         </div>
       )}
-      {can('roles:create') && <Fab label="ສ້າງບົດບາດໃໝ່" onClick={() => setEdit('new')} />}
+      {can('roles:create') && <Fab label={L('ສ້າງບົດບາດໃໝ່')} onClick={() => setEdit('new')} />}
       {edit && (
         <RoleModal
           role={edit === 'new' ? null : edit}
@@ -175,13 +176,13 @@ function RoleModal({
     setF((x) => ({ ...x, permissions: v ? [...new Set([...x.permissions, ...keys])] : x.permissions.filter((k) => !keys.includes(k)) }));
 
   async function save() {
-    if (!f.name.trim()) return setErr('ໃສ່ຊື່ບົດບາດ');
+    if (!f.name.trim()) return setErr(L('ໃສ່ຊື່ບົດບາດ'));
     setBusy(true);
     try {
       const body = { ...f, name: f.name.trim(), description: f.description.trim() };
       if (role) await api.updateRole(role.id, body);
       else await api.createRole(body);
-      toast(role ? 'ບັນທຶກບົດບາດແລ້ວ' : 'ສ້າງບົດບາດແລ້ວ');
+      toast(role ? L('ບັນທຶກບົດບາດແລ້ວ') : L('ສ້າງບົດບາດແລ້ວ'));
       onSaved();
     } catch (e) {
       toast((e as ApiError).message, true);
@@ -190,12 +191,12 @@ function RoleModal({
   }
 
   async function removePerm(p: PermissionRow) {
-    if (!window.confirm(`ລຶບສິດ "${p.module_name_lo} · ${p.action_name_lo}" ອອກຈາກລະບົບ? ທຸກບົດບາດທີ່ມີສິດນີ້ຈະເສຍສິດນີ້ທັນທີ.`)) return;
+    if (!window.confirm(L('ລຶບສິດ "{0} · {1}" ອອກຈາກລະບົບ? ທຸກບົດບາດທີ່ມີສິດນີ້ຈະເສຍສິດນີ້ທັນທີ.', pick(p.module_name_lo, p.module_name_en), pick(p.action_name_lo, p.action_name_en)))) return;
     try {
       await api.deletePermission(p.id);
       setPerms((x) => x.filter((y) => y.id !== p.id));
       setOn([p.key], false);
-      toast('ລຶບສິດແລ້ວ');
+      toast(L('ລຶບສິດແລ້ວ'));
     } catch (e) {
       toast((e as ApiError).message, true);
     }
@@ -204,16 +205,16 @@ function RoleModal({
   return (
     <Modal
       wide
-      title={role ? (ed ? 'ແກ້ໄຂບົດບາດ' : 'ບົດບາດ') : 'ສ້າງບົດບາດໃໝ່'}
+      title={role ? (ed ? L('ແກ້ໄຂບົດບາດ') : L('ບົດບາດ')) : L('ສ້າງບົດບາດໃໝ່')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn sec" onClick={onClose}>
-            {ed ? 'ຍົກເລີກ' : 'ປິດ'}
+            {ed ? L('ຍົກເລີກ') : L('ປິດ')}
           </button>
           {ed && (
             <button type="button" className="btn" onClick={save} disabled={busy}>
-              ບັນທຶກ
+              {L('ບັນທຶກ')}
             </button>
           )}
         </>
@@ -221,7 +222,7 @@ function RoleModal({
     >
       <div className="row">
         <label className={'field' + (err ? ' bad' : '')} style={{ flex: '1 1 240px' }}>
-          <span>ຊື່ບົດບາດ * (ຕົວຢ່າງ: ເລຂາພະແນກ)</span>
+          <span>{L('ຊື່ບົດບາດ * (ຕົວຢ່າງ: ເລຂາພະແນກ)')}</span>
           <input
             value={f.name}
             maxLength={100}
@@ -235,16 +236,16 @@ function RoleModal({
           {err && <div className="ndslot">{err}</div>}
         </label>
         <label className="field" style={{ flex: '2 1 300px' }}>
-          <span>ຄຳອະທິບາຍ</span>
+          <span>{L('ຄຳອະທິບາຍ')}</span>
           <input value={f.description} maxLength={300} disabled={!ed} onChange={(e) => setF({ ...f, description: e.target.value })} />
         </label>
       </div>
 
       <div className="rplbl">
-        <span>ກຳນົດສິດການເຂົ້າເຖິງແຕ່ລະໂມດູນ (Permissions)</span>
+        <span>{L('ກຳນົດສິດການເຂົ້າເຖິງແຕ່ລະໂມດູນ (Permissions)')}</span>
         {ed && can('roles:create') && !adding && (
           <button type="button" className="btn sm sec" onClick={() => setAdding(true)}>
-            ＋ ເພີ່ມສິດໃໝ່
+            {L('＋ ເພີ່ມສິດໃໝ່')}
           </button>
         )}
       </div>
@@ -264,14 +265,14 @@ function RoleModal({
         <table className="rpt rpm">
           <thead>
             <tr>
-              <th>ໂມດູນ</th>
+              <th>{L('ໂມດູນ')}</th>
               {mx.actions.map((a) => (
                 <th key={a.key}>
-                  {a.lo}
-                  <small>({a.en})</small>
+                  {pick(a.lo, a.en)}
+                  {lang === 'lo' && <small>({a.en})</small>}
                 </th>
               ))}
-              <th>ທັງໝົດ</th>
+              <th>{L('ທັງໝົດ')}</th>
             </tr>
           </thead>
           <tbody>
@@ -281,8 +282,8 @@ function RoleModal({
               return (
                 <tr key={m.key}>
                   <td>
-                    <b>{m.lo}</b>
-                    <small>({m.en})</small>
+                    <b>{pick(m.lo, m.en)}</b>
+                    {lang === 'lo' && <small>({m.en})</small>}
                   </td>
                   {mx.actions.map((a) => {
                     const k = `${m.key}:${a.key}`;
@@ -290,7 +291,7 @@ function RoleModal({
                       <td key={k}>
                         <input
                           type="checkbox"
-                          aria-label={`${m.lo} · ${a.lo}`}
+                          aria-label={`${pick(m.lo, m.en)} · ${pick(a.lo, a.en)}`}
                           checked={on.has(k)}
                           disabled={!ed}
                           onChange={(e) => setOn([k], e.target.checked)}
@@ -303,7 +304,7 @@ function RoleModal({
                     );
                   })}
                   <td className="rpall">
-                    <input type="checkbox" aria-label={`ທັງໝົດ ${m.lo}`} checked={allOn} disabled={!ed} onChange={() => setOn(keys, !allOn)} />
+                    <input type="checkbox" aria-label={L('ທັງໝົດ {0}', pick(m.lo, m.en))} checked={allOn} disabled={!ed} onChange={() => setOn(keys, !allOn)} />
                   </td>
                 </tr>
               );
@@ -313,11 +314,11 @@ function RoleModal({
       </div>
       {custom.length > 0 && can('roles:delete') && (
         <div className="rpcustom">
-          <span className="muted">ສິດທີ່ເພີ່ມເອງ:</span>
+          <span className="muted">{L('ສິດທີ່ເພີ່ມເອງ:')}</span>
           {custom.map((p) => (
             <span className="rpchip" key={p.id}>
-              {p.module_name_lo} · {p.action_name_lo}
-              <button type="button" onClick={() => removePerm(p)} aria-label={`ລຶບສິດ ${p.module_name_lo} · ${p.action_name_lo}`} title="ລຶບສິດນີ້">
+              {pick(p.module_name_lo, p.module_name_en)} · {pick(p.action_name_lo, p.action_name_en)}
+              <button type="button" onClick={() => removePerm(p)} aria-label={L('ລຶບສິດ {0} · {1}', pick(p.module_name_lo, p.module_name_en), pick(p.action_name_lo, p.action_name_en))} title={L('ລຶບສິດນີ້')}>
                 ✕
               </button>
             </span>
@@ -327,7 +328,7 @@ function RoleModal({
 
       <div className="row" style={{ marginTop: 14, alignItems: 'flex-end' }}>
         <label className="field" style={{ flex: '0 1 260px' }}>
-          <span>ຊັ້ນຄວາມລັບສູງສຸດທີ່ເບິ່ງໄດ້</span>
+          <span>{L('ຊັ້ນຄວາມລັບສູງສຸດທີ່ເບິ່ງໄດ້')}</span>
           <select value={f.clearance} disabled={!ed} onChange={(e) => setF({ ...f, clearance: Number(e.target.value) })}>
             {CLEARANCE.map((c, i) => (
               <option key={c} value={i}>
@@ -339,7 +340,7 @@ function RoleModal({
         <label className="rpck" style={{ paddingBottom: 8 }}>
           <input type="checkbox" checked={f.mfa_required} disabled={!ed} onChange={(e) => setF({ ...f, mfa_required: e.target.checked })} />
           <span>
-            <b>ຕ້ອງການຢືນຢັນຕົວຕົນສອງຊັ້ນ (MFA Required)</b> ສຳລັບບົດບາດນີ້
+            <b>{L('ຕ້ອງການຢືນຢັນຕົວຕົນສອງຊັ້ນ (MFA Required)')}</b>{' '}{L('ສຳລັບບົດບາດນີ້')}
           </span>
         </label>
       </div>
@@ -370,9 +371,9 @@ function PermissionForm({
   async function add() {
     const module = mod === NEW ? { key: slug(m.en), lo: m.lo.trim(), en: m.en.trim() } : mx.modules.find((x) => x.key === mod)!;
     const action = act === NEW ? { key: slug(a.en), lo: a.lo.trim(), en: a.en.trim() } : mx.actions.find((x) => x.key === act)!;
-    if (!module.lo || !action.lo) return setErr('ໃສ່ຊື່ພາສາລາວ');
-    if (!module.key || !action.key) return setErr('ໃສ່ຊື່ພາສາອັງກິດ (ໃຊ້ເປັນລະຫັດສິດ)');
-    if (mx.has.has(`${module.key}:${action.key}`)) return setErr(`ມີສິດ ${module.key}:${action.key} ແລ້ວ`);
+    if (!module.lo || !action.lo) return setErr(L('ໃສ່ຊື່ພາສາລາວ'));
+    if (!module.key || !action.key) return setErr(L('ໃສ່ຊື່ພາສາອັງກິດ (ໃຊ້ເປັນລະຫັດສິດ)'));
+    if (mx.has.has(`${module.key}:${action.key}`)) return setErr(L('ມີສິດ {0}:{1} ແລ້ວ', module.key, action.key));
     setBusy(true);
     try {
       const { data } = await api.createPermission({
@@ -383,7 +384,7 @@ function PermissionForm({
         action_name_lo: action.lo,
         action_name_en: action.en,
       });
-      toast(`ເພີ່ມສິດ ${data.key} ແລ້ວ`);
+      toast(L('ເພີ່ມສິດ {0} ແລ້ວ', data.key));
       onAdded(data);
     } catch (e) {
       setErr((e as ApiError).message);
@@ -394,7 +395,7 @@ function PermissionForm({
   const names = (label: string, v: { lo: string; en: string }, set: (v: { lo: string; en: string }) => void) => (
     <div className="row" style={{ marginTop: 8 }}>
       <label className="field">
-        <span>{label} · ລາວ *</span>
+        <span>{L('{0} · ລາວ *', label)}</span>
         <input value={v.lo} maxLength={100} onChange={(e) => set({ ...v, lo: e.target.value })} />
       </label>
       <label className="field">
@@ -409,40 +410,40 @@ function PermissionForm({
       <div className="row">
         <div style={{ flex: '1 1 320px' }}>
           <label className="field">
-            <span>ໂມດູນ</span>
+            <span>{L('ໂມດູນ')}</span>
             <select value={mod} onChange={(e) => setMod(e.target.value)}>
-              <option value={NEW}>＋ ໂມດູນໃໝ່…</option>
+              <option value={NEW}>{L('＋ ໂມດູນໃໝ່…')}</option>
               {mx.modules.map((x) => (
                 <option key={x.key} value={x.key}>
-                  {x.lo} ({x.en})
+                  {pick(`${x.lo} (${x.en})`, x.en)}
                 </option>
               ))}
             </select>
           </label>
-          {mod === NEW && names('ຊື່ໂມດູນ', m, setM)}
+          {mod === NEW && names(L('ຊື່ໂມດູນ'), m, setM)}
         </div>
         <div style={{ flex: '1 1 320px' }}>
           <label className="field">
-            <span>ສິດ</span>
+            <span>{L('ສິດ')}</span>
             <select value={act} onChange={(e) => setAct(e.target.value)}>
-              <option value={NEW}>＋ ສິດໃໝ່…</option>
+              <option value={NEW}>{L('＋ ສິດໃໝ່…')}</option>
               {mx.actions.map((x) => (
                 <option key={x.key} value={x.key}>
-                  {x.lo} ({x.en})
+                  {pick(`${x.lo} (${x.en})`, x.en)}
                 </option>
               ))}
             </select>
           </label>
-          {act === NEW && names('ຊື່ສິດ', a, setA)}
+          {act === NEW && names(L('ຊື່ສິດ'), a, setA)}
         </div>
       </div>
       <div className="rpaddf">
-        <span className={err ? 'errt' : 'muted'}>{err || 'ສິດໃໝ່ຈະມີຜົນເມື່ອໜ້າວຽກ ຫຼື API ທີ່ກ່ຽວຂ້ອງກວດສິດນີ້.'}</span>
+        <span className={err ? 'errt' : 'muted'}>{err || L('ສິດໃໝ່ຈະມີຜົນເມື່ອໜ້າວຽກ ຫຼື API ທີ່ກ່ຽວຂ້ອງກວດສິດນີ້.')}</span>
         <button type="button" className="btn sm sec" onClick={onCancel}>
-          ຍົກເລີກ
+          {L('ຍົກເລີກ')}
         </button>
         <button type="button" className="btn sm" onClick={add} disabled={busy}>
-          ເພີ່ມສິດ
+          {L('ເພີ່ມສິດ')}
         </button>
       </div>
     </div>

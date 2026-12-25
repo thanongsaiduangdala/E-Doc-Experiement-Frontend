@@ -23,8 +23,10 @@ import type {
   Preview,
   Role,
   RoleInput,
+  Share,
   UserInput,
 } from './types';
+import { L, apiText, localize } from './i18n';
 
 const BASE = import.meta.env.VITE_API_URL ?? '/api';
 const TOKEN_KEY = 'edoc.demo.token';
@@ -64,16 +66,16 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<{ 
   try {
     res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new ApiError('ເຊື່ອມຕໍ່ API ບໍ່ໄດ້ · cannot reach the API. Is edoc-api running?', 0);
+    throw new ApiError(L('ເຊື່ອມຕໍ່ API ບໍ່ໄດ້ · cannot reach the API. Is edoc-api running?'), 0);
   }
   const json = (await res.json().catch(() => null)) as (ApiEnvelope<T> & { message?: string | string[] }) | null;
   if (!res.ok || !json || json.success === false) {
     const raw = json?.message ?? res.statusText;
-    const msg = Array.isArray(raw) ? raw.join(' · ') : String(raw);
+    const msg = Array.isArray(raw) ? raw.map(apiText).join(' · ') : apiText(String(raw));
     if (res.status === 401) auth.token = null;
     throw new ApiError(msg, res.status);
   }
-  return { data: json.data, message: json.message };
+  return { data: localize(json.data), message: apiText(json.message) };
 }
 
 /** Every page of a paginated list (the API returns at most 200 rows a page) */
@@ -87,18 +89,21 @@ async function all<T>(path: string): Promise<T[]> {
 }
 
 /** Body the API expects for POST/PATCH /documents */
+const sharesOf = (s: Share[]) => s.map(({ user_id, permission }) => ({ user_id, permission }));
+
 function payload(d: Draft) {
   return {
     org_unit_id: d.org_unit_id ?? undefined,
     title: d.title,
     secrecy: d.secrecy,
-    access_code: d.access_code || undefined,
+    access_code: (d.secrecy === 'strictly_secret' && d.access_code) || undefined,
     doc_level: d.doc_level,
     is_urgent: d.is_urgent,
     folder_id: d.folder_id,
     content: d.content,
     form_data: { layout: d.layout },
     route: d.route.filter((s) => s.length).map((position_ids) => ({ position_ids })),
+    shares: sharesOf(d.shares),
   };
 }
 
@@ -124,6 +129,7 @@ export const api = {
   update: (id: number, d: Draft, changeNote?: string) =>
     call<DocumentView>('PATCH', `/documents/${id}`, { ...payload(d), change_note: changeNote || undefined }),
   submit: (id: number) => call<DocumentView>('POST', `/documents/${id}/submit`, {}),
+  setShares: (id: number, shares: Share[]) => call<DocumentView>('PUT', `/documents/${id}/shares`, { shares: sharesOf(shares) }),
   cancel: (id: number) => call<{ id: number; status: string }>('DELETE', `/documents/${id}`),
   mine: (q: { status?: string; search?: string } = {}) => {
     const p = new URLSearchParams({ limit: '100', sort: 'desc' });

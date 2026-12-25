@@ -3,27 +3,29 @@ import { api, ApiError } from '../api';
 import { ScaledA4 } from '../components/A4Page';
 import { hasWords, Modal } from '../components/AdminUi';
 import { EVENTS, fmt, STATUS_PILL } from '../components/DocTable';
-import type { Adviser, ApprovalView, Candidate, Decision, RouteSeat } from '../types';
+import { ShareDialog } from '../components/ShareEditor';
+import type { Adviser, ApprovalView, Candidate, Decision, RouteSeat, SharePerson } from '../types';
 import { pageOf } from './MyDocuments';
+import { L, eventText, nm } from '../i18n';
 
 type Toast = (m: string, bad?: boolean) => void;
-type Dialog = Decision | 'reassign' | 'ask' | 'answer' | null;
+type Dialog = Decision | 'reassign' | 'ask' | 'answer' | 'share' | null;
 
 const ASK: Record<Decision, { title: string; help: string; label: string; ok: string; cls: string }> = {
-  approve: { title: 'ອະນຸມັດເອກະສານ', help: 'ເອກະສານຈະໄປຂັ້ນຕໍ່ໄປ ຫຼື ສຳເລັດ ຖ້ານີ້ແມ່ນຂັ້ນສຸດທ້າຍ.', label: 'ຄຳເຫັນ (ບໍ່ບັງຄັບ)', ok: '✓ ອະນຸມັດ', cls: '' },
-  return: { title: 'ສົ່ງກັບໃຫ້ຜູ້ສ້າງແກ້ໄຂ', help: 'ຜູ້ສ້າງແກ້ໄຂແລ້ວສົ່ງໃໝ່ · ສາຍອະນຸມັດເລີ່ມໃໝ່ຈາກຂັ້ນ 1.', label: 'ຕ້ອງແກ້ຫຍັງ *', ok: '↩ ສົ່ງກັບແກ້ໄຂ', cls: '' },
-  step_back: { title: 'ສົ່ງຄືນຂັ້ນກ່ອນ', help: 'ຜູ້ອະນຸມັດຂັ້ນກ່ອນຕ້ອງພິຈາລະນາອີກຄັ້ງ.', label: 'ເຫດຜົນ *', ok: 'ສົ່ງຄືນຂັ້ນກ່ອນ', cls: '' },
-  reject: { title: 'ປະຕິເສດເອກະສານ', help: 'ຈົບສາຍອະນຸມັດ. ເອກະສານນີ້ຈະແກ້ໄຂ ຫຼື ສົ່ງໃໝ່ບໍ່ໄດ້ອີກ.', label: 'ເຫດຜົນ *', ok: 'ປະຕິເສດ (ຈົບສາຍ)', cls: ' bad' },
+  approve: { title: L('ອະນຸມັດເອກະສານ'), help: L('ເອກະສານຈະໄປຂັ້ນຕໍ່ໄປ ຫຼື ສຳເລັດ ຖ້ານີ້ແມ່ນຂັ້ນສຸດທ້າຍ.'), label: L('ຄຳເຫັນ (ບໍ່ບັງຄັບ)'), ok: L('✓ ອະນຸມັດ'), cls: '' },
+  return: { title: L('ສົ່ງກັບໃຫ້ຜູ້ສ້າງແກ້ໄຂ'), help: L('ຜູ້ສ້າງແກ້ໄຂແລ້ວສົ່ງໃໝ່ · ສາຍອະນຸມັດເລີ່ມໃໝ່ຈາກຂັ້ນ 1.'), label: L('ຕ້ອງແກ້ຫຍັງ *'), ok: L('↩ ສົ່ງກັບແກ້ໄຂ'), cls: '' },
+  step_back: { title: L('ສົ່ງຄືນຂັ້ນກ່ອນ'), help: L('ຜູ້ອະນຸມັດຂັ້ນກ່ອນຕ້ອງພິຈາລະນາອີກຄັ້ງ.'), label: L('ເຫດຜົນ *'), ok: L('ສົ່ງຄືນຂັ້ນກ່ອນ'), cls: '' },
+  reject: { title: L('ປະຕິເສດເອກະສານ'), help: L('ຈົບສາຍອະນຸມັດ. ເອກະສານນີ້ຈະແກ້ໄຂ ຫຼື ສົ່ງໃໝ່ບໍ່ໄດ້ອີກ.'), label: L('ເຫດຜົນ *'), ok: L('ປະຕິເສດ (ຈົບສາຍ)'), cls: ' bad' },
 };
 const STEP: Record<string, [string, string]> = {
-  waiting: ['ຍັງບໍ່ເຖິງຄິວ', 'gray'],
-  current: ['⏳ ກຳລັງພິຈາລະນາ', 'warn'],
-  approved: ['✓ ອະນຸມັດແລ້ວ', 'ok'],
-  rejected: ['✕ ປະຕິເສດ', 'bad'],
-  returned: ['↩ ສົ່ງກັບ', 'warn'],
-  skipped: ['ບໍ່ຕ້ອງອະນຸມັດ', 'gray'],
+  waiting: [L('ຍັງບໍ່ເຖິງຄິວ'), 'gray'],
+  current: [L('⏳ ກຳລັງພິຈາລະນາ'), 'warn'],
+  approved: [L('✓ ອະນຸມັດແລ້ວ'), 'ok'],
+  rejected: [L('✕ ປະຕິເສດ'), 'bad'],
+  returned: [L('↩ ສົ່ງກັບ'), 'warn'],
+  skipped: [L('ບໍ່ຕ້ອງອະນຸມັດ'), 'gray'],
 };
-const nameOf = (s: RouteSeat) => s.acted_by ?? (s.holders.map((h) => h.display_name || h.full_name).join(', ') || 'ບໍ່ມີຜູ້ຮັບຜິດຊອບ');
+const nameOf = (s: RouteSeat) => s.acted_by ?? (s.holders.map((h) => h.display_name || h.full_name).join(', ') || L('ບໍ່ມີຜູ້ຮັບຜິດຊອບ'));
 
 /** Where the document is now (prototype flowTop) */
 function Flow({ doc }: { doc: ApprovalView }) {
@@ -41,7 +43,7 @@ function Flow({ doc }: { doc: ApprovalView }) {
                 <small>{x.title}</small>
               </span>
             ))}
-            {!acted && s.seats.length > 1 && <small className="any">ຄົນໃດຄົນໜຶ່ງອະນຸມັດ ກໍ່ຜ່ານ</small>}
+            {!acted && s.seats.length > 1 && <small className="any">{L('ຄົນໃດຄົນໜຶ່ງອະນຸມັດ ກໍ່ຜ່ານ')}</small>}
             <span className={'pill ' + STEP[state][1]}>{STEP[state][0]}</span>
             {acted?.acted_at && <small>{fmt(acted.acted_at)}</small>}
           </li>
@@ -54,6 +56,7 @@ function Flow({ doc }: { doc: ApprovalView }) {
 /** One document in the approval chain (prototype v3detail) */
 export function ApprovalPage({
   id,
+  people,
   onBack,
   onChanged,
   onEdit,
@@ -61,6 +64,8 @@ export function ApprovalPage({
   toast,
 }: {
   id: number;
+  /** who the creator can share with */
+  people: SharePerson[];
   meId: number;
   onBack: () => void;
   onChanged: () => void;
@@ -85,7 +90,7 @@ export function ApprovalPage({
         setFailed('');
         return true;
       } catch (e) {
-        if (withCode && (e as ApiError).status === 403) setCodeErr('ລະຫັດບໍ່ຖືກຕ້ອງ');
+        if (withCode && (e as ApiError).status === 403) setCodeErr(L('ລະຫັດບໍ່ຖືກຕ້ອງ'));
         else setFailed((e as ApiError).message);
         return false;
       }
@@ -123,7 +128,7 @@ export function ApprovalPage({
 
   const back = (
     <button type="button" className="btn sm sec" onClick={onBack}>
-      ← ກັບ
+      {L('← ກັບ')}
     </button>
   );
   if (failed || !doc)
@@ -131,7 +136,7 @@ export function ApprovalPage({
       <div className="page adm">
         {back}
         <div className={failed ? 'note bad' : 'dempty'} style={{ marginTop: 12 }}>
-          {failed || 'ກຳລັງໂຫຼດ…'}
+          {failed || L('ກຳລັງໂຫຼດ…')}
         </div>
       </div>
     );
@@ -153,20 +158,24 @@ export function ApprovalPage({
           {doc.title}
         </h1>
         <span className={'pill dot ' + (STATUS_PILL[doc.status] ?? 'gray')}>{doc.status_label}</span>
+        {doc.can.share && (
+          <button type="button" className="btn sm sec" onClick={() => open('share')}>
+            {L('👥 ແບ່ງປັນ{0}', doc.shares?.length ? ` (${doc.shares.length})` : '')}
+          </button>
+        )}
         <p className="muted">
-          <span className="mono">{doc.doc_number ?? '(ຍັງບໍ່ມີເລກທີ)'}</span> · {doc.document_type?.name_lo} · {doc.org_unit?.name_lo} · {doc.secrecy_label} · ຜູ້ສ້າງ{' '}
-          {doc.creator.display_name || doc.creator.full_name}
+          <span className="mono">{doc.doc_number ?? L('(ຍັງບໍ່ມີເລກທີ)')}</span>{' '}{L('· {0} · {1} · {2} · ຜູ້ສ້າງ {3}', nm(doc.document_type), nm(doc.org_unit), doc.secrecy_label, doc.creator.display_name || doc.creator.full_name)}
         </p>
       </div>
       {mine && doc.status === 'returned' && (
         <div className="note" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
           <span style={{ flex: 1 }}>
-            <b>ເອກະສານຖືກສົ່ງກັບໃຫ້ແກ້ໄຂ</b>
+            <b>{L('ເອກະສານຖືກສົ່ງກັບໃຫ້ແກ້ໄຂ')}</b>
             <br />
             {[...doc.events].reverse().find((e) => e.kind === 'return')?.text}
           </span>
           <button type="button" className="btn" onClick={() => onEdit(doc.id)}>
-            ✎ ແກ້ໄຂ
+            {L('✎ ແກ້ໄຂ')}
           </button>
         </div>
       )}
@@ -176,15 +185,15 @@ export function ApprovalPage({
         <div className="dtdoc">
           {doc.locked ? (
             <form className="lockbox" onSubmit={unlock}>
-              <b>🔑 ເອກະສານນີ້ມີລະຫັດເປີດ</b>
-              <span className="muted">ຂໍລະຫັດຈາກຜູ້ສ້າງເອກະສານ</span>
+              <b>{L('🔑 ເອກະສານນີ້ມີລະຫັດເປີດ')}</b>
+              <span className="muted">{L('ຂໍລະຫັດຈາກຜູ້ສ້າງເອກະສານ')}</span>
               <label className={'field' + (codeErr ? ' bad' : '')}>
-                <span>ລະຫັດເປີດເອກະສານ</span>
+                <span>{L('ລະຫັດເປີດເອກະສານ')}</span>
                 <input value={code} maxLength={12} autoComplete="off" autoFocus onChange={(e) => (setCode(e.target.value), setCodeErr(''))} />
                 <div className="ndslot">{codeErr}</div>
               </label>
               <button className="btn" disabled={!code}>
-                ເປີດ
+                {L('ເປີດ')}
               </button>
             </form>
           ) : (
@@ -195,10 +204,10 @@ export function ApprovalPage({
         <aside className="dtside">
           <div className="tabs2" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'talk'} className={tab === 'talk' ? 'on' : ''} onClick={() => setTab('talk')}>
-              ຄຳເຫັນ
+              {L('ຄຳເຫັນ¦tab')}
             </button>
             <button type="button" role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>
-              ເສັ້ນເວລາ
+              {L('ເສັ້ນເວລາ')}
             </button>
           </div>
           {tab === 'history' ? (
@@ -206,7 +215,7 @@ export function ApprovalPage({
               <li>
                 <i className="edot gray" />
                 <div>
-                  <b>ສ້າງເອກະສານ</b>
+                  <b>{L('ສ້າງເອກະສານ')}</b>
                   <small>
                     {doc.creator.full_name} · {fmt(doc.created_at)}
                   </small>
@@ -216,7 +225,7 @@ export function ApprovalPage({
                 <li key={e.id}>
                   <i className={'edot ' + EVENTS[e.kind][1]} />
                   <div>
-                    <b>{EVENTS[e.kind][0]}</b> {e.target}
+                    <b>{EVENTS[e.kind][0]}</b> {e.kind === 'share' && e.target ? eventText(e.target) : e.target}
                     {e.text && <p>{e.text}</p>}
                     <small>
                       {e.user_name}
@@ -232,28 +241,27 @@ export function ApprovalPage({
               {(doc.can.ask || doc.opinions.length > 0) && (
                 <section className="opbox">
                   <div className="oph">
-                    <b>💬 ຂໍຄວາມເຫັນ</b>
+                    <b>{L('💬 ຂໍຄວາມເຫັນ')}</b>
                     {doc.can.ask && (
                       <button type="button" className="btn sm sec" onClick={() => open('ask')}>
-                        ＋ ຂໍຄວາມເຫັນ
+                        {L('＋ ຂໍຄວາມເຫັນ')}
                       </button>
                     )}
                   </div>
-                  {!doc.opinions.length && <p className="muted">ຍັງບໍ່ໄດ້ຂໍຄວາມເຫັນຈາກໃຜ</p>}
+                  {!doc.opinions.length && <p className="muted">{L('ຍັງບໍ່ໄດ້ຂໍຄວາມເຫັນຈາກໃຜ')}</p>}
                   {doc.opinions.map((o) => (
                     <div className="op" key={o.id}>
                       <b>{o.full_name}</b>{' '}
-                      <span className={'pill ' + (o.answered_at ? 'ok' : 'warn')}>{o.answered_at ? 'ຕອບແລ້ວ' : '⏳ ລໍຖ້າ'}</span>
+                      <span className={'pill ' + (o.answered_at ? 'ok' : 'warn')}>{o.answered_at ? L('ຕອບແລ້ວ') : L('⏳ ລໍຖ້າ')}</span>
                       <small>
-                        ຂໍໂດຍ {o.asked_by_name}
-                        {o.question && ` · “${o.question}”`}
+                        {L('ຂໍໂດຍ {0}{1}', o.asked_by_name, o.question && ` · “${o.question}”`)}
                       </small>
                       {o.answer && <p>{o.answer}</p>}
                     </div>
                   ))}
                   {doc.can.answer && (
                     <button type="button" className="btn" style={{ width: '100%', marginTop: 8 }} onClick={() => open('answer')}>
-                      ໃຫ້ຄວາມເຫັນ
+                      {L('ໃຫ້ຄວາມເຫັນ')}
                     </button>
                   )}
                 </section>
@@ -265,7 +273,7 @@ export function ApprovalPage({
                   <small>{fmt(e.created_at)}</small>
                 </div>
               ))}
-              {!talk.length && <p className="muted">ຍັງບໍ່ມີຄຳເຫັນ</p>}
+              {!talk.length && <p className="muted">{L('ຍັງບໍ່ມີຄຳເຫັນ')}</p>}
               {doc.can.comment && <CommentBox onSend={(t) => run(() => api.comment(id, t))} />}
             </>
           )}
@@ -274,29 +282,29 @@ export function ApprovalPage({
 
       {(doc.can.decide || doc.can.reassign) && (
         <div className="decide">
-          <b>{doc.can.decide ? '✎ ການພິຈາລະນາຂອງທ່ານ' : '🔄 ຜູ້ດູແລລະບົບ'}</b>
-          {doc.can.decide && doc.locked && <span className="muted">ໃສ່ລະຫັດເປີດເອກະສານກ່ອນ</span>}
+          <b>{doc.can.decide ? L('✎ ການພິຈາລະນາຂອງທ່ານ') : L('🔄 ຜູ້ດູແລລະບົບ')}</b>
+          {doc.can.decide && doc.locked && <span className="muted">{L('ໃສ່ລະຫັດເປີດເອກະສານກ່ອນ')}</span>}
           <span className="sp" />
           {doc.can.reassign && (
             <button type="button" className="btn sec" onClick={() => open('reassign')}>
-              ສົ່ງຕໍ່ໃຫ້ຜູ້ອື່ນອະນຸມັດ
+              {L('ສົ່ງຕໍ່ໃຫ້ຜູ້ອື່ນອະນຸມັດ')}
             </button>
           )}
           {doc.can.decide && !doc.locked && (
             <>
               <button type="button" className="btn danger" onClick={() => open('reject')}>
-                ປະຕິເສດ (ຈົບສາຍ)
+                {L('ປະຕິເສດ (ຈົບສາຍ)')}
               </button>
               {doc.can.step_back && (
                 <button type="button" className="btn sec" onClick={() => open('step_back')}>
-                  ສົ່ງຄືນຂັ້ນກ່ອນ
+                  {L('ສົ່ງຄືນຂັ້ນກ່ອນ')}
                 </button>
               )}
               <button type="button" className="btn sec" onClick={() => open('return')}>
-                ↩ ສົ່ງກັບແກ້ໄຂ
+                {L('↩ ສົ່ງກັບແກ້ໄຂ')}
               </button>
               <button type="button" className="btn" onClick={() => open('approve')}>
-                ✓ ອະນຸມັດ
+                {L('✓ ອະນຸມັດ')}
               </button>
             </>
           )}
@@ -310,7 +318,7 @@ export function ApprovalPage({
           footer={
             <>
               <button type="button" className="btn sec" onClick={() => setDialog(null)}>
-                ຍົກເລີກ
+                {L('ຍົກເລີກ')}
               </button>
               <button
                 type="button"
@@ -338,18 +346,29 @@ export function ApprovalPage({
           </label>
         </Modal>
       )}
+      {dialog === 'share' && (
+        <ShareDialog
+          initial={doc.shares ?? []}
+          people={people}
+          secrecy={doc.secrecy}
+          ok={L('✓ ບັນທຶກ')}
+          busy={busy}
+          onClose={() => setDialog(null)}
+          onSave={(s) => run(() => api.setShares(id, s))}
+        />
+      )}
       {dialog === 'answer' && (
         <Modal
-          title="ໃຫ້ຄວາມເຫັນ"
+          title={L('ໃຫ້ຄວາມເຫັນ')}
           onClose={() => setDialog(null)}
           footer={
             <button type="button" className="btn" disabled={busy || !note.trim()} onClick={() => run(() => api.answerOpinion(id, note.trim()))}>
-              ສົ່ງຄວາມເຫັນ
+              {L('ສົ່ງຄວາມເຫັນ')}
             </button>
           }
         >
           <label className="field">
-            <span>ຄວາມເຫັນຂອງທ່ານ *</span>
+            <span>{L('ຄວາມເຫັນຂອງທ່ານ *')}</span>
             <textarea rows={5} maxLength={2000} autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
         </Modal>
@@ -382,9 +401,9 @@ function CommentBox({ onSend }: { onSend: (text: string) => Promise<boolean> }) 
         setBusy(false);
       }}
     >
-      <textarea className="inp" rows={2} maxLength={2000} placeholder="ຂຽນຄຳເຫັນ…" aria-label="ຄຳເຫັນ" value={text} onChange={(e) => setText(e.target.value)} />
+      <textarea className="inp" rows={2} maxLength={2000} placeholder={L('ຂຽນຄຳເຫັນ…')} aria-label={L('ຄຳເຫັນ')} value={text} onChange={(e) => setText(e.target.value)} />
       <button className="btn sm" disabled={busy || !text.trim()}>
-        ສົ່ງຄຳເຫັນ
+        {L('ສົ່ງຄຳເຫັນ')}
       </button>
     </form>
   );
@@ -426,7 +445,7 @@ function PeopleModal({
         : (data?.seats ?? []).map((s) => ({
             id: s.position_id,
             name: s.holders.map((h) => h.full_name).join(', '),
-            sub: `${s.title} · ${s.org_unit.name_lo}`,
+            sub: `${s.title} · ${nm(s.org_unit)}`,
           }))
       ).filter((x) => hasWords(`${x.name} ${x.sub}`, q)),
     [data, asking, q],
@@ -434,12 +453,12 @@ function PeopleModal({
   const pick = (x: number) => setSel((s) => (asking ? (s.includes(x) ? s.filter((y) => y !== x) : [...s, x]) : [x]));
   return (
     <Modal
-      title={asking ? 'ຂໍຄວາມເຫັນ' : 'ສົ່ງຕໍ່ໃຫ້ຜູ້ອື່ນອະນຸມັດ'}
+      title={asking ? L('ຂໍຄວາມເຫັນ') : L('ສົ່ງຕໍ່ໃຫ້ຜູ້ອື່ນອະນຸມັດ')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn sec" onClick={onClose}>
-            ຍົກເລີກ
+            {L('ຍົກເລີກ')}
           </button>
           <button
             type="button"
@@ -447,18 +466,18 @@ function PeopleModal({
             disabled={busy || !sel.length || (!asking && !note.trim())}
             onClick={() => (asking ? onAsk(sel, note.trim()) : onReassign(sel[0], note.trim()))}
           >
-            {asking ? `ຂໍຄວາມເຫັນ${sel.length ? ` (${sel.length})` : ''}` : 'ສົ່ງຕໍ່'}
+            {asking ? L('ຂໍຄວາມເຫັນ{0}', sel.length ? ` (${sel.length})` : '') : L('ສົ່ງຕໍ່')}
           </button>
         </>
       }
     >
       <p className="muted" style={{ marginTop: 0 }}>
-        {asking ? 'ຜູ້ທີ່ທ່ານເລືອກຈະເປີດເອກະສານນີ້ ແລະ ໃຫ້ຄວາມເຫັນໄດ້ ແຕ່ອະນຸມັດບໍ່ໄດ້.' : 'ຜູ້ທີ່ທ່ານເລືອກຈະອະນຸມັດຂັ້ນນີ້ແທນ ແລະ ທ່ານຈະບໍ່ໄດ້ອະນຸມັດຂັ້ນນີ້ອີກ.'}
+        {asking ? L('ຜູ້ທີ່ທ່ານເລືອກຈະເປີດເອກະສານນີ້ ແລະ ໃຫ້ຄວາມເຫັນໄດ້ ແຕ່ອະນຸມັດບໍ່ໄດ້.') : L('ຜູ້ທີ່ທ່ານເລືອກຈະອະນຸມັດຂັ້ນນີ້ແທນ ແລະ ທ່ານຈະບໍ່ໄດ້ອະນຸມັດຂັ້ນນີ້ອີກ.')}
       </p>
-      <input className="inp" type="search" autoFocus placeholder="🔍 ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="inp" type="search" autoFocus placeholder={L('🔍 ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…')} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="picklist">
-        {!data && <p className="muted">ກຳລັງໂຫຼດ…</p>}
-        {data && !list.length && <p className="muted">ບໍ່ພົບ</p>}
+        {!data && <p className="muted">{L('ກຳລັງໂຫຼດ…')}</p>}
+        {data && !list.length && <p className="muted">{L('ບໍ່ພົບ')}</p>}
         {list.map((x) => (
           <label className="rpck" key={x.id}>
             <input type={asking ? 'checkbox' : 'radio'} name="pick" checked={sel.includes(x.id)} onChange={() => pick(x.id)} />
@@ -470,7 +489,7 @@ function PeopleModal({
         ))}
       </div>
       <label className="field">
-        <span>{asking ? 'ຄຳຖາມ (ບໍ່ບັງຄັບ)' : 'ເຫດຜົນ *'}</span>
+        <span>{asking ? L('ຄຳຖາມ (ບໍ່ບັງຄັບ)') : L('ເຫດຜົນ *')}</span>
         <textarea rows={2} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
     </Modal>

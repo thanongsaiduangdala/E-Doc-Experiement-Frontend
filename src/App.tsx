@@ -12,6 +12,7 @@ import { FormsPage } from './pages/FormsPage';
 import { RolesPage } from './pages/RolesPage';
 import { UsersPage } from './pages/UsersPage';
 import type { Counts, CreateOptions, DocumentView, Me } from './types';
+import { L, lang, switchLang } from './i18n';
 
 type View = 'dash' | 'docs' | 'inbox' | 'all' | 'forms' | 'roles' | 'users';
 const VIEWS: View[] = ['dash', 'docs', 'inbox', 'all', 'forms', 'roles', 'users'];
@@ -32,6 +33,16 @@ const DEMO_USERS = [
   ['khamphou.s@example.com', 'Khamphou Sisouk · CEO (Approver, any department)'],
   ['admin@apb.la', 'Admin (no seat)'],
 ];
+
+/** ລາວ / EN: shows the language you would switch to */
+function LangButton() {
+  const label = lang === 'en' ? 'ປ່ຽນເປັນພາສາລາວ · Switch to Lao' : 'ປ່ຽນເປັນພາສາອັງກິດ · Switch to English';
+  return (
+    <button type="button" className="langb" onClick={switchLang} aria-label={label} title={label}>
+      {lang === 'en' ? 'ລາວ' : 'EN'}
+    </button>
+  );
+}
 
 function Login({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState('nok.v@example.com');
@@ -55,17 +66,18 @@ function Login({ onDone }: { onDone: () => void }) {
   return (
     <div className="login">
       <form className="box" onSubmit={submit}>
+        <LangButton />
         <img src={logo} alt="APB" width={46} />
-        <h2>APB E-Doc · ເຂົ້າສູ່ລະບົບ</h2>
+        <h2>{L('APB E-Doc · ເຂົ້າສູ່ລະບົບ')}</h2>
         <p className="muted" style={{ margin: '0 0 14px', fontSize: 13 }}>
-          Demo ໜ້າສ້າງເອກະສານ ເຊື່ອມກັບ edoc-api
+          {L('Demo ໜ້າສ້າງເອກະສານ ເຊື່ອມກັບ edoc-api')}
         </p>
         <label className="field">
-          <span>ອີເມວ</span>
+          <span>{L('ອີເມວ')}</span>
           <input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
         </label>
         <label className="field" style={{ marginTop: 10 }}>
-          <span>ລະຫັດຜ່ານ</span>
+          <span>{L('ລະຫັດຜ່ານ')}</span>
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
         </label>
         {err && (
@@ -74,10 +86,10 @@ function Login({ onDone }: { onDone: () => void }) {
           </div>
         )}
         <button className="btn" style={{ width: '100%', marginTop: 14, padding: '10px' }} disabled={busy}>
-          {busy ? 'ກຳລັງເຂົ້າ…' : 'ເຂົ້າສູ່ລະບົບ'}
+          {busy ? L('ກຳລັງເຂົ້າ…') : L('ເຂົ້າສູ່ລະບົບ')}
         </button>
         <div className="demo muted">
-          ຜູ້ໃຊ້ທົດລອງ (ລະຫັດ Apb@2026):
+          {L('ຜູ້ໃຊ້ທົດລອງ (ລະຫັດ Apb@2026):')}
           {DEMO_USERS.map(([e, label]) => (
             <button type="button" key={e} onClick={() => setEmail(e)}>
               <b>{e}</b>
@@ -120,7 +132,7 @@ export default function App() {
       .then(({ data }) => setOpts(data))
       .catch((e: ApiError) => {
         if (e.status === 401) setSignedIn(false);
-        else setOptsErr(e.status === 403 ? '⛔ ບົດບາດຂອງທ່ານບໍ່ມີສິດສ້າງເອກະສານ (docs:create)' : e.message);
+        else setOptsErr(e.status === 403 ? L('⛔ ບົດບາດຂອງທ່ານບໍ່ມີສິດສ້າງເອກະສານ (docs:create)') : e.message);
       });
     // permissions decide which admin screens and buttons show; the API checks them again on every call
     api
@@ -158,7 +170,7 @@ export default function App() {
 
   const can = (p: string) => !!me?.permissions.includes(p);
   const changed = () => setReloadKey((k) => k + 1);
-  const admin = ([['roles', 'ບົດບາດ ແລະ ສິດ', 'roles:read'], ['users', 'ຜູ້ໃຊ້ ແລະ ບົດບາດ', 'users:read']] as const).filter((x) => can(x[2]));
+  const admin = ([['roles', L('ບົດບາດ ແລະ ສິດ'), 'roles:read'], ['users', L('ຜູ້ໃຊ້ ແລະ ບົດບາດ'), 'users:read']] as const).filter((x) => can(x[2]));
   const showForms = can('forms:read');
   const page: View = ((view === 'roles' || view === 'users') && !admin.some((x) => x[0] === view)) || (view === 'forms' && !showForms) ? 'docs' : view;
   const todo = counts?.total ?? 0;
@@ -182,7 +194,8 @@ export default function App() {
   const seat = me?.positions.find((p) => p.is_primary) ?? me?.positions[0];
   const account = (
     <div className="topline">
-      <button type="button" className="bell" onClick={() => go('inbox')} aria-label={`ກ່ອງເຂົ້າ: ${todo} ລາຍການ`} title="ກ່ອງເຂົ້າ">
+      <LangButton />
+      <button type="button" className="bell" onClick={() => go('inbox')} aria-label={L('ກ່ອງເຂົ້າ: {0} ລາຍການ', todo)} title={L('ກ່ອງເຂົ້າ')}>
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />
         </svg>
@@ -190,7 +203,7 @@ export default function App() {
       </button>
       <div className="acct">
         <b className="who">{name}</b>
-        <span className="av" role="img" title={`${name} · ${seat?.title ?? 'ບໍ່ມີຕຳແໜ່ງ'}`} aria-hidden="true">
+        <span className="av" role="img" title={`${name} · ${seat?.title ?? L('ບໍ່ມີຕຳແໜ່ງ')}`} aria-hidden="true">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
           <circle cx="12" cy="8" r="4.2" />
           <path d="M4 20.5c0-4 3.6-6.3 8-6.3s8 2.300 8 6.3v.5H4z" />
@@ -211,7 +224,7 @@ export default function App() {
           </div>
         )}
         {doc && me && (
-          <ApprovalPage key={doc} id={doc} meId={me.id} onBack={() => go(page)} onChanged={changed} onEdit={editById} toast={toast} />
+          <ApprovalPage key={doc} id={doc} people={opts?.share_candidates ?? []} meId={me.id} onBack={() => go(page)} onChanged={changed} onEdit={editById} toast={toast} />
         )}
         {!doc && page === 'dash' && <DashboardPage reloadKey={reloadKey} onOpen={openDoc} onInbox={() => go('inbox')} toast={toast} />}
         {!doc && page === 'inbox' && <InboxPage reloadKey={reloadKey} onOpen={openDoc} toast={toast} />}

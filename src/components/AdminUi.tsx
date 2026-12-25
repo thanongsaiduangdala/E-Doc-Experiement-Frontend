@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PermissionRow } from '../types';
+import { L } from '../i18n';
 
 /** Shared pieces of the ຄວາມປອດໄພ ແລະ ສິດ screens, same markup and classes as the prototype (rolesCard / rpModal). */
 
-export const CLEARANCE = ['ສາທາລະນະ', 'ພາຍໃນ', 'ຄວາມລັບ', 'ລັບສຸດຍອດ'];
+export const CLEARANCE = [L('ສາທາລະນະ'), L('ພາຍໃນ'), L('ຄວາມລັບ'), L('ລັບສຸດຍອດ')];
 
 export const Shield = () => (
   <svg className="rpico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -25,7 +26,7 @@ export function PermChips({ permissions, clearance }: { permissions: string[]; c
           <b>{m}</b>: [{a.join(', ')}]
         </span>
       ))}
-      {!permissions.length && <span className="muted">ບໍ່ມີສິດ</span>}
+      {!permissions.length && <span className="muted">{L('ບໍ່ມີສິດ')}</span>}
       {clearance !== undefined && (
         <span className="rpchip rpclr">
           <b>clearance</b>: [{CLEARANCE[clearance]}]
@@ -37,12 +38,15 @@ export function PermChips({ permissions, clearance }: { permissions: string[]; c
 
 export function Modal({
   title,
+  icon,
   wide,
   onClose,
   footer,
   children,
 }: {
   title: string;
+  /** gives the plain look of the prototype's pickers: this icon, no divider lines and no ✕ */
+  icon?: string;
   wide?: boolean;
   onClose: () => void;
   footer: React.ReactNode;
@@ -50,21 +54,25 @@ export function Modal({
 }) {
   const close = useRef(onClose);
   close.current = onClose;
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && close.current();
+    // of two dialogs on top of each other, Esc closes the upper one
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && [...document.querySelectorAll('.rpmo')].at(-1) === box.current && close.current();
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
   return (
-    <div className="rpmo" role="dialog" aria-modal="true" aria-label={title}>
-      <div className={'rpmp' + (wide ? ' wide' : '')}>
+    <div ref={box} className="rpmo" role="dialog" aria-modal="true" aria-label={title}>
+      <div className={'rpmp' + (wide ? ' wide' : '') + (icon ? ' plain' : '')}>
         <div className="rpmh">
           <h3>
-            <Shield /> {title}
+            {icon ? <span aria-hidden="true">{icon}</span> : <Shield />} {title}
           </h3>
-          <button type="button" className="rpx" onClick={onClose} aria-label="ປິດ">
-            ✕
-          </button>
+          {!icon && (
+            <button type="button" className="rpx" onClick={onClose} aria-label={L('ປິດ')}>
+              ✕
+            </button>
+          )}
         </div>
         <div className="rpmb">{children}</div>
         <div className="rpmf">{footer}</div>
@@ -110,7 +118,11 @@ export function FilterButton({
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation(); // a dialog around this popup stays open
+      setOpen(false);
+    };
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', esc);
     return () => {
@@ -128,8 +140,8 @@ export function FilterButton({
         onClick={() => setOpen(!open)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="ຕົວກັ່ນຕອງ"
-        title="ຕົວກັ່ນຕອງ"
+        aria-label={L('ຕົວກັ່ນຕອງ')}
+        title={L('ຕົວກັ່ນຕອງ')}
       >
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 4h18l-7 8.5V19l-4 2v-8.5z" />
@@ -137,10 +149,10 @@ export function FilterButton({
         {n > 0 && <span className="xrfbadge">{n}</span>}
       </button>
       {open && (
-        <div className="xrpop" role="dialog" aria-label="ຕົວກັ່ນຕອງ" style={{ width: `min(${sections.length * 250}px, 88vw)` }}>
+        <div className="xrpop" role="dialog" aria-label={L('ຕົວກັ່ນຕອງ')} style={{ width: `min(${sections.length * 250}px, 88vw)` }}>
           <div className="xrph">
-            <b>ຕົວກັ່ນຕອງ</b>
-            <button type="button" className="rpx" onClick={() => setOpen(false)} aria-label="ປິດ">
+            <b>{L('ຕົວກັ່ນຕອງ')}</b>
+            <button type="button" className="rpx" onClick={() => setOpen(false)} aria-label={L('ປິດ')}>
               ✕
             </button>
           </div>
@@ -150,7 +162,7 @@ export function FilterButton({
                 <div className="xrpsh">
                   <b>{s.label}</b>
                   <button type="button" className="xrlink" onClick={() => onChange({ ...value, [s.key]: [] })}>
-                    ລ້າງ
+                    {L('ລ້າງ')}
                   </button>
                 </div>
                 {s.options.map((o) => (
@@ -208,13 +220,13 @@ export function SearchBar({
         <div className="flchips">
           {sections.flatMap((s) =>
             (value[s.key] ?? []).map((v) => (
-              <button type="button" className="xrpill" key={s.key + v} onClick={() => onChange(toggled(value, s.key, v))} title="ກົດເພື່ອລຶບຕົວກັ່ນຕອງນີ້">
+              <button type="button" className="xrpill" key={s.key + v} onClick={() => onChange(toggled(value, s.key, v))} title={L('ກົດເພື່ອລຶບຕົວກັ່ນຕອງນີ້')}>
                 {s.label}: <b>{s.options.find((o) => o.value === v)?.label ?? v}</b> ✕
               </button>
             )),
           )}
           <button type="button" className="xrlink" onClick={() => onChange({})}>
-            ລ້າງທັງໝົດ
+            {L('ລ້າງທັງໝົດ')}
           </button>
         </div>
       )}

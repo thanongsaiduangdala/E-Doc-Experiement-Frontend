@@ -3,13 +3,14 @@ import { api, ApiError } from '../api';
 import { SearchBar, type FilterValue } from '../components/AdminUi';
 import { DocTable } from '../components/DocTable';
 import type { DocRow } from '../types';
+import { L } from '../i18n';
 
 const STATUSES = [
-  ['in_approval', 'ລໍຖ້າອະນຸມັດ'],
-  ['approved', 'ອະນຸມັດແລ້ວ'],
-  ['returned', 'ສົ່ງກັບໃຫ້ແກ້ໄຂ'],
-  ['rejected', 'ປະຕິເສດ'],
-  ['draft', 'ສະບັບຮ່າງ'],
+  ['in_approval', L('ລໍຖ້າອະນຸມັດ')],
+  ['approved', L('ອະນຸມັດແລ້ວ')],
+  ['returned', L('ສົ່ງກັບໃຫ້ແກ້ໄຂ')],
+  ['rejected', L('ປະຕິເສດ')],
+  ['draft', L('ສະບັບຮ່າງ')],
 ];
 const LIMIT = 30;
 
@@ -36,33 +37,33 @@ export function AllDocsPage({ reloadKey, onOpen, toast }: { reloadKey: number; o
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / LIMIT));
   return (
     <div className="page adm">
-      <h1>ເອກະສານທັງໝົດ</h1>
+      <h1>{L('ເອກະສານທັງໝົດ')}</h1>
       <SearchBar
         q={q}
         onQ={(v) => {
           setQ(v);
           setPage(1);
         }}
-        placeholder="ຄົ້ນຫາ ເລກທີ, ຫົວເລື່ອງ, ປະເພດ, ພະແນກ, ຜູ້ສ້າງ…"
+        placeholder={L('ຄົ້ນຫາ ເລກທີ, ຫົວເລື່ອງ, ປະເພດ, ພະແນກ, ຜູ້ສ້າງ…')}
         value={filter}
         onChange={(v) => {
           setFilter(v);
           setPage(1);
         }}
-        resultLabel={`ສະແດງ ${data?.total ?? 0} ເອກະສານ`}
-        sections={[{ key: 'st', label: 'ສະຖານະ', options: STATUSES.map(([value, label]) => ({ value, label })) }]}
+        resultLabel={L('ສະແດງ {0} ເອກະສານ', data?.total ?? 0)}
+        sections={[{ key: 'st', label: L('ສະຖານະ'), options: STATUSES.map(([value, label]) => ({ value, label })) }]}
       />
-      {data ? <DocTable rows={data.rows} onOpen={onOpen} empty={q || status ? 'ບໍ່ພົບເອກະສານ' : 'ຍັງບໍ່ມີເອກະສານທີ່ກ່ຽວຂ້ອງກັບທ່ານ'} /> : <div className="dempty">ກຳລັງໂຫຼດ…</div>}
+      {data ? <DocTable rows={data.rows} onOpen={onOpen} empty={q || status ? L('ບໍ່ພົບເອກະສານ') : L('ຍັງບໍ່ມີເອກະສານທີ່ກ່ຽວຂ້ອງກັບທ່ານ')} /> : <div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div>}
       {pages > 1 && (
         <div className="pager">
           <button className="btn sm sec" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-            ← ກ່ອນໜ້າ
+            {L('← ກ່ອນໜ້າ')}
           </button>
           <span>
             {page} / {pages}
           </span>
           <button className="btn sm sec" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-            ຕໍ່ໄປ →
+            {L('ຕໍ່ໄປ →')}
           </button>
         </div>
       )}

@@ -186,10 +186,19 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dgit:hover { background: var(--tint); }
 .dgit.on { font-weight: 600; }
 .dgck { width: 14px; flex: none; }
+.dgit input { width: 17px; height: 17px; margin: 0; flex: none; accent-color: var(--accent); }
+.dgchips { margin: -4px 0 14px; }
+.dgclear { border: 0; background: none; padding: 4px 6px; font-size: 13px; font-weight: 600; color: var(--bad); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.dgclear:hover { text-decoration-thickness: 2px; }
+/* the open filter list starts at its button, so it covers as few chips as possible */
+@media (min-width: 901px) { .dgmenu.dgchk { left: 0; right: auto; } }
+.dgsort { display: flex; align-items: center; gap: 2px; }
+.dgoi { display: grid; flex: none; color: var(--accent); }
 @media (max-width: 700px) {
   .dgbar { flex-wrap: wrap; }
   .dgsearch { order: -1; flex-basis: 100%; }
   .dgctl { margin-left: auto; }
+  .dgview { margin-left: 0; }
   .dgbar > .topline { order: -2; flex-basis: 100%; padding: 0; border: 0; }
 }
 .dempty { border: 1px dashed var(--line); border-radius: 10px; padding: 36px; text-align: center; color: var(--muted); }
@@ -732,16 +741,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .main .topline .acct::before { content: ''; position: absolute; left: -5px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
 
 
-/* collapse / expand handle on the sidebar's right edge (14px gap + its width) */
-.railtab { display: none; }
-@media (min-width: 901px) {
-  .railtab { display: grid; place-items: center; position: fixed; top: 50%; left: 274px; transform: translateY(-50%); z-index: 30; width: 20px; height: 56px; padding: 0; border: 0; border-radius: 0 10px 10px 0; background: var(--accent); color: #fff; cursor: pointer; box-shadow: 4px 4px 10px rgba(10, 40, 35, .2); transition: left .28s ease, background-color .2s; }
-  .rail.mini + .railtab { left: 82px; }
-  .railtab:hover { background: var(--accent-dark); color: var(--gold); }
-  .railtab:focus-visible { outline: 2px solid var(--gold); }
-}
-@media (prefers-reduced-motion: reduce) { .railtab { transition: none !important; } }
-
 /* a line under the bank name, like the one above Log out */
 .rail .brand { position: relative; margin-bottom: 8px; }
 .rail .brand::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 1px; background: rgba(255, 255, 255, .3); }
@@ -752,13 +751,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .main .topline .acct .who { white-space: nowrap; letter-spacing: .035em; }
 @media (max-width: 700px) { .main .dgbar .topline .acct .who { max-width: 130px; overflow: hidden; text-overflow: ellipsis; } }
 .main .topline .acct .av { border-radius: 50%; }
-
-/* the arrow sits inside the sidebar, halfway down its right side, with no tab behind it */
-@media (min-width: 901px) {
-  .railtab { left: 246px; width: 26px; height: 44px; border-radius: 8px; background: none; box-shadow: none; }
-  .rail.mini + .railtab { left: 35px; }
-  .railtab:hover { background: rgba(255, 255, 255, .15); color: #fff; }
-}
 
 /* document cards, as in the prototype */
 .dgrid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
@@ -779,3 +771,43 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .dmeta > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dmeta .ddt { margin-left: auto; flex: none; }
 .dic { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 4px; background: #2f80ed; color: #fff; font-size: 11px; }
+
+/* ---------- sharing (prototype .shrow) ---------- */
+.shbox > .oph + .shrow { margin-top: 10px; }
+.shbox > p { margin: 4px 0 6px; font-size: 12.5px; }
+.shrow { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); padding: 7px 0; }
+.shrow .w { flex: 1; min-width: 0; font-size: 13.5px; }
+.shrow .w small { display: block; color: var(--muted); font-size: 12px; }
+.shrow select { flex: none; width: auto; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font: inherit; font-size: 13px; }
+
+/* ---------- sidebar collapse button: right of the bank name, under the logo when collapsed ---------- */
+.railtab { flex: none; margin-left: auto; display: grid; place-items: center; width: 28px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: #fff; cursor: pointer; }
+.railtab:hover { background: rgba(255, 255, 255, .15); }
+.railtab:focus-visible { outline: 2px solid var(--gold); }
+@media (min-width: 901px) {
+  .rail.mini .brand { flex-direction: column; height: auto; padding: 10px 0 8px; gap: 6px; }
+  .rail.mini .railtab { margin: 0; width: 44px; height: 28px; }
+}
+
+/* people picker of the share dialog: the approver list with checkboxes */
+.shlist { height: min(360px, 45vh); margin-bottom: 12px; }
+.shlist .xropt input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.shlist .xropt.on { background: var(--accent-soft); }
+.shlist .xropt:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rpmb .xr2s .xrpop { max-height: min(400px, 52vh); }
+.shall { margin: 12px 0 2px 14px; gap: 10px; }
+.shall input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.shlist .av { border: 0; }
+.rpmp.plain .rpmh, .rpmp.plain .rpmf { border: 0; }
+.rpmp.plain .rpmh { padding-bottom: 0; }
+.rpmp.plain .rpmh h3 { color: var(--accent); }
+.rpmp.plain .rpmf { padding-top: 0; }
+
+/* ລາວ / EN switch: beside the bell, and in the corner of the sign-in box */
+.langb { flex: none; min-width: 40px; height: 40px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--accent); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.langb:hover { background: var(--accent-soft); }
+.langb:focus-visible { outline: 2px solid var(--gold); }
+.login .box { position: relative; }
+.login .langb { position: absolute; top: 14px; right: 14px; border: 1px solid var(--line); }
+/* the English bank name is longer: two lines, clear of the collapse button */
+:lang(en) .brand .bt b { white-space: normal; font-size: 13px; line-height: 1.2; }

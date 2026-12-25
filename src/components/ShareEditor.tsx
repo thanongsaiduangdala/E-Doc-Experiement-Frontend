@@ -1,0 +1,229 @@
+import { useState } from 'react';
+import type { CreateOptions, Secrecy, Share, SharePerson } from '../types';
+import { FilterButton, hasWords, Modal, type FilterValue } from './AdminUi';
+import { initials, LEVEL_ROLE } from './RouteEditor';
+import { L } from '../i18n';
+
+/** Prototype vbPermOpts */
+const PERMS: [Share['permission'], string][] = [
+  ['view', L('ເບິ່ງຢ່າງດຽວ')],
+  ['comment', L('ຄຳເຫັນ')],
+];
+const nameOf = (p: SharePerson) => p.display_name || p.full_name;
+const seatOf = (p: SharePerson) => [p.title, p.org_unit].filter(Boolean).join(' · ');
+
+/** Prototype pubOk: once sent, everyone may open these */
+export const isOpenClass = (s: Secrecy) => s === 'public' || s === 'internal';
+
+/** Who sees this document + ＋ ເພີ່ມຄົນ (prototype ndShareDraw) */
+export function ShareEditor({
+  shares,
+  people,
+  secrecy,
+  onChange,
+}: {
+  shares: Share[];
+  people: CreateOptions['share_candidates'];
+  secrecy: Secrecy;
+  onChange: (s: Share[]) => void;
+}) {
+  const [adding, setAdding] = useState(false);
+  const free = people.filter((p) => !shares.some((s) => s.user_id === p.user_id));
+  return (
+    <div className="shbox">
+      <div className="oph">
+        <b>{L('👥 ໃຜເຫັນເອກະສານນີ້')}</b>
+        <button type="button" className="btn sm sec" onClick={() => setAdding(true)}>
+          {L('＋ ເພີ່ມຄົນ')}
+        </button>
+      </div>
+      {isOpenClass(secrecy) && <p className="muted">{L('ທຸກຄົນເບິ່ງໄດ້ຫຼັງສົ່ງອະນຸມັດ · ເພີ່ມຄົນເພື່ອໃຫ້ເຂົາເຫັນແຕ່ສະບັບຮ່າງ ຫຼື ໃຫ້ຄຳເຫັນ')}</p>}
+      {shares.map((s) => (
+        <div className="shrow" key={s.user_id}>
+          <span className="w">
+            <b>{nameOf(s)}</b>
+            <small>{seatOf(s)}</small>
+          </span>
+          <select
+            aria-label={L('ສິດຂອງ {0}', nameOf(s))}
+            value={s.permission}
+            onChange={(e) => onChange(shares.map((x) => (x === s ? { ...x, permission: e.target.value as Share['permission'] } : x)))}
+          >
+            {PERMS.map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="rpx" title={L('ລຶບ')} aria-label={L('ລຶບ {0}', nameOf(s))} onClick={() => onChange(shares.filter((x) => x !== s))}>
+            ✕
+          </button>
+        </div>
+      ))}
+      {adding && (
+        <AddPeople
+          people={free}
+          onClose={() => setAdding(false)}
+          onAdd={(list) => {
+            onChange([...shares, ...list]);
+            setAdding(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+const deptOf = (p: SharePerson) => p.org_unit ?? L('ບໍ່ມີພະແນກ');
+const roleOf = (p: SharePerson) => LEVEL_ROLE[p.level ?? -1] ?? '';
+
+/** Same look as the people list of ແກ້ໄຂຜູ້ອະນຸມັດ, with checkboxes to add several at once */
+function AddPeople({ people, onClose, onAdd }: { people: SharePerson[]; onClose: () => void; onAdd: (s: Share[]) => void }) {
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState<number[]>([]);
+  const [permission, setPermission] = useState<Share['permission']>('comment');
+  const [filter, setFilter] = useState<FilterValue>({});
+  const found = people
+    .filter((p) => hasWords(`${p.full_name} ${p.display_name ?? ''} ${seatOf(p)}`, q))
+    .sort((a, b) => (a.level ?? 9) - (b.level ?? 9));
+  const val = (p: SharePerson): Record<string, string> => ({ dept: deptOf(p), role: roleOf(p) });
+  const passes = (p: SharePerson, skip?: string) => ['dept', 'role'].every((k) => k === skip || !filter[k]?.length || filter[k].includes(val(p)[k]));
+  const list = found.filter((p) => passes(p));
+  const options = (k: string) =>
+    [...new Set(people.map((p) => val(p)[k]).filter(Boolean))].map((v) => ({ value: v, label: v, count: found.filter((p) => passes(p, k) && val(p)[k] === v).length }));
+  const groups = new Map<string, SharePerson[]>();
+  list.forEach((p) => groups.set(deptOf(p), [...(groups.get(deptOf(p)) ?? []), p]));
+  /** ເລືອກທັງໝົດ works on the people shown, so search and filter narrow it */
+  const shown = list.map((p) => p.user_id);
+  const ticked = shown.filter((id) => sel.includes(id)).length;
+  const allOn = shown.length > 0 && ticked === shown.length;
+  const toggle = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  return (
+    <Modal
+      title={L('ເພີ່ມຄົນ')}
+      icon="👥"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn sec" onClick={onClose}>
+            {L('ຍົກເລີກ')}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!sel.length}
+            onClick={() => onAdd(people.filter((p) => sel.includes(p.user_id)).map((p) => ({ ...p, permission })))}
+          >
+            {L('ເພີ່ມທີ່ເລືອກ{0}', sel.length ? ` (${sel.length})` : '')}
+          </button>
+        </>
+      }
+    >
+      <div className="xr2s">
+        <label className="xrl">
+          <span aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            autoFocus
+            autoComplete="off"
+            placeholder={L('ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…')}
+            aria-label={L('ຄົ້ນຫາຄົນ')}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+        <FilterButton
+          value={filter}
+          onChange={setFilter}
+          resultLabel={L('ສະແດງ {0} ຄົນ', list.length)}
+          sections={[
+            { key: 'dept', label: L('ພະແນກ'), options: options('dept') },
+            { key: 'role', label: L('ບົດບາດ'), options: options('role') },
+          ]}
+        />
+      </div>
+      <label className="chk shall">
+        <input
+          type="checkbox"
+          checked={allOn}
+          disabled={!shown.length}
+          ref={(el) => {
+            if (el) el.indeterminate = ticked > 0 && !allOn;
+          }}
+          onChange={() => setSel((s) => (allOn ? s.filter((id) => !shown.includes(id)) : [...new Set([...s, ...shown])]))}
+        />
+        {L('ເລືອກທັງໝົດ ({0})', shown.length)}
+      </label>
+      <div className="xrlist shlist" role="group" aria-label={L('ຄົນທີ່ເລືອກໄດ້')}>
+        {[...groups].map(([dept, members]) => (
+          <div key={dept}>
+            <div className="xrgh">{dept}</div>
+            {members.map((p) => (
+              <label key={p.user_id} className={'xropt' + (sel.includes(p.user_id) ? ' on' : '')}>
+                <input type="checkbox" checked={sel.includes(p.user_id)} onChange={() => toggle(p.user_id)} />
+                <span className="av" aria-hidden="true">
+                  {initials(p.full_name)}
+                </span>
+                <span className="t">
+                  <b>{nameOf(p)}</b>
+                  <span>{seatOf(p)}</span>
+                </span>
+                {roleOf(p) && <span className="pill dot info">{roleOf(p)}</span>}
+              </label>
+            ))}
+          </div>
+        ))}
+        {!list.length && <div className="xrnone muted">{people.length ? L('ບໍ່ພົບຄົນທີ່ກົງກັບການຄົ້ນຫາ') : L('ເພີ່ມຄົບທຸກຄົນແລ້ວ')}</div>}
+      </div>
+      <label className="field" style={{ maxWidth: 240 }}>
+        <span>{L('ສິດ')}</span>
+        <select value={permission} onChange={(e) => setPermission(e.target.value as Share['permission'])}>
+          {PERMS.map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </Modal>
+  );
+}
+
+/** ແບ່ງປັນເອກະສານ (Share): changes count only after "save" */
+export function ShareDialog({
+  initial,
+  people,
+  secrecy,
+  ok,
+  busy,
+  onClose,
+  onSave,
+}: {
+  initial: Share[];
+  people: SharePerson[];
+  secrecy: Secrecy;
+  ok: string;
+  busy?: boolean;
+  onClose: () => void;
+  onSave: (s: Share[]) => void;
+}) {
+  const [shares, setShares] = useState(initial);
+  return (
+    <Modal
+      title={L('ແບ່ງປັນເອກະສານ (Share)')}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn sec" onClick={onClose}>
+            {L('ຍົກເລີກ')}
+          </button>
+          <button type="button" className="btn" disabled={busy} onClick={() => onSave(shares)}>
+            {ok}
+          </button>
+        </>
+      }
+    >
+      <ShareEditor shares={shares} people={people} secrecy={secrecy} onChange={setShares} />
+    </Modal>
+  );
+}

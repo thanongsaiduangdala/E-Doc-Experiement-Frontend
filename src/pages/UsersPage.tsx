@@ -2,21 +2,22 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { Fab, hasWords, Modal, PermChips, SearchBar, type FilterValue } from '../components/AdminUi';
 import type { AdminUser, OrgUnitRow, PositionRow, Role } from '../types';
+import { L, nm } from '../i18n';
 
 type Toast = (m: string, bad?: boolean) => void;
 type Can = (p: string) => boolean;
 
 const STATUS = {
-  active: ['ເປີດໃຊ້ງານ', 'ok'],
-  locked: ['ລັອກ', 'bad'],
-  inactive: ['ປິດໃຊ້ງານ', 'gray'],
+  active: [L('ເປີດໃຊ້ງານ'), 'ok'],
+  locked: [L('ລັອກ'), 'bad'],
+  inactive: [L('ປິດໃຊ້ງານ'), 'gray'],
 } as const;
 const LEVELS: [number, string][] = [
-  [4, 'ພະນັກງານ · ຜູ້ສ້າງ (Maker)'],
-  [3, 'ຫົວໜ້າໜ່ວຍ · ຜູ້ກວດ (Checker)'],
-  [2, 'ຫົວໜ້າພະແນກ · ຜູ້ອະນຸມັດ (Approver)'],
-  [1, 'ຄະນະອຳນວຍການ · ຜູ້ອະນຸມັດ (Approver)'],
-  [0, 'ຜູ້ດູແລລະບົບ (Admin)'],
+  [4, L('ພະນັກງານ · ຜູ້ສ້າງ (Maker)')],
+  [3, L('ຫົວໜ້າໜ່ວຍ · ຜູ້ກວດ (Checker)')],
+  [2, L('ຫົວໜ້າພະແນກ · ຜູ້ອະນຸມັດ (Approver)')],
+  [1, L('ຄະນະອຳນວຍການ · ຜູ້ອະນຸມັດ (Approver)')],
+  [0, L('ຜູ້ດູແລລະບົບ (Admin)')],
 ];
 const roleClass = (code: string) =>
   ({ 'R-ADMIN': 'admin', 'R-APPROVER': 'approver', 'R-CHECKER': 'checker', 'R-MAKER': 'maker' })[code] ?? 'custom';
@@ -72,43 +73,43 @@ export function UsersPage({ meId, can, toast, onChanged }: { meId: number; can: 
 
   return (
     <div className="page adm">
-      <h1>ຜູ້ໃຊ້ ແລະ ບົດບາດ</h1>
+      <h1>{L('ຜູ້ໃຊ້ ແລະ ບົດບາດ')}</h1>
       <SearchBar
         q={q}
         onQ={setQ}
-        placeholder="ຄົ້ນຫາ ຊື່, ອີເມວ, ພະແນກ…"
+        placeholder={L('ຄົ້ນຫາ ຊື່, ອີເມວ, ພະແນກ…')}
         value={filter}
         onChange={setFilter}
-        resultLabel={`ສະແດງ ${list.length} ຄົນ`}
+        resultLabel={L('ສະແດງ {0} ຄົນ', list.length)}
         sections={[
           {
             key: 'dept',
-            label: 'ພະແນກ',
-            options: opts('dept', uniq((users ?? []).flatMap((u) => u.positions.flatMap((p): [string, string][] => (p.org_unit ? [[String(p.org_unit.id), p.org_unit.name_lo]] : []))))),
+            label: L('ພະແນກ'),
+            options: opts('dept', uniq((users ?? []).flatMap((u) => u.positions.flatMap((p): [string, string][] => (p.org_unit ? [[String(p.org_unit.id), nm(p.org_unit)]] : []))))),
           },
           {
             key: 'role',
-            label: 'ບົດບາດ',
-            options: opts('role', uniq((users ?? []).flatMap((u): [string, string][] => (u.role ? [[String(u.role.id), u.role.name]] : [])))),
+            label: L('ບົດບາດ'),
+            options: opts('role', uniq((users ?? []).flatMap((u): [string, string][] => (u.role ? [[String(u.role.id), L(u.role.name)]] : [])))),
           },
-          { key: 'st', label: 'ສະຖານະ', options: opts('st', Object.entries(STATUS).map(([k, v]) => [k, v[0]])) },
+          { key: 'st', label: L('ສະຖານະ'), options: opts('st', Object.entries(STATUS).map(([k, v]) => [k, v[0]])) },
         ]}
       />
       {users === null ? (
-        <div className="dempty">ກຳລັງໂຫຼດ…</div>
+        <div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div>
       ) : !list.length ? (
-        <div className="dempty">ບໍ່ພົບຜູ້ໃຊ້</div>
+        <div className="dempty">{L('ບໍ່ພົບຜູ້ໃຊ້')}</div>
       ) : (
         <div className="rgtcard">
           <table className="rgtbl">
             <thead>
               <tr>
-                <th>ຜູ້ໃຊ້</th>
-                <th>ອີເມວ</th>
-                <th>ພະແນກ / ຕຳແໜ່ງ</th>
-                <th>ບົດບາດ</th>
-                <th>ສະຖານະ</th>
-                <th className="rpact">ຈັດການ</th>
+                <th>{L('ຜູ້ໃຊ້')}</th>
+                <th>{L('ອີເມວ')}</th>
+                <th>{L('ພະແນກ / ຕຳແໜ່ງ')}</th>
+                <th>{L('ບົດບາດ')}</th>
+                <th>{L('ສະຖານະ')}</th>
+                <th className="rpact">{L('ຈັດການ')}</th>
               </tr>
             </thead>
             <tbody>
@@ -119,31 +120,30 @@ export function UsersPage({ meId, can, toast, onChanged }: { meId: number; can: 
                     <td>
                       <b>{u.full_name}</b>
                       <small>
-                        ລະຫັດ: {u.employee_code ?? '—'}
-                        {u.display_name && ` · ${u.display_name}`}
+                        {L('ລະຫັດ: {0}{1}', u.employee_code ?? '—', u.display_name && ` · ${u.display_name}`)}
                       </small>
                     </td>
                     <td>{u.email ?? '—'}</td>
                     <td>
                       {p ? (
                         <>
-                          🏢 {p.org_unit?.name_lo}
+                          🏢 {nm(p.org_unit)}
                           <small>
                             {p.title}
-                            {u.positions.length > 1 && ` · +${u.positions.length - 1} ຕຳແໜ່ງ`}
+                            {u.positions.length > 1 && L(' · +{0} ຕຳແໜ່ງ', u.positions.length - 1)}
                           </small>
                         </>
                       ) : (
-                        <span className="muted">ບໍ່ມີຕຳແໜ່ງ</span>
+                        <span className="muted">{L('ບໍ່ມີຕຳແໜ່ງ')}</span>
                       )}
                     </td>
-                    <td>{u.role ? <span className={'rprole g-' + roleClass(u.role.code)}>{u.role.name}</span> : <span className="muted">ບໍ່ມີບົດບາດ</span>}</td>
+                    <td>{u.role ? <span className={'rprole g-' + roleClass(u.role.code)}>{L(u.role.name)}</span> : <span className="muted">{L('ບໍ່ມີບົດບາດ')}</span>}</td>
                     <td>
                       <span className={'pill dot ' + STATUS[u.status][1]}>{STATUS[u.status][0]}</span>
                     </td>
                     <td className="rpact">
                       <button type="button" className="rpbtn" onClick={() => setEdit(u)}>
-                        {can('users:update') || can('roles:update') ? 'ແກ້ໄຂ' : 'ເບິ່ງ'}
+                        {can('users:update') || can('roles:update') ? L('ແກ້ໄຂ') : L('ເບິ່ງ')}
                       </button>
                     </td>
                   </tr>
@@ -153,7 +153,7 @@ export function UsersPage({ meId, can, toast, onChanged }: { meId: number; can: 
           </table>
         </div>
       )}
-      {can('users:create') && users && <Fab label="ເພີ່ມຜູ້ໃຊ້" onClick={() => setEdit('new')} />}
+      {can('users:create') && users && <Fab label={L('ເພີ່ມຜູ້ໃຊ້')} onClick={() => setEdit('new')} />}
       {edit && (
         <UserModal
           user={edit === 'new' ? null : edit}
@@ -247,16 +247,16 @@ function UserModal({
 
   function validate() {
     const e: Record<string, string> = {};
-    if (!f.full_name.trim()) e.full_name = 'ໃສ່ຊື່ເຕັມ';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()) && (!user || user.email || f.email.trim())) e.email = 'ອີເມວບໍ່ຖືກຕ້ອງ';
-    if (password && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/.test(password)) e.password = '8 ຕົວຂຶ້ນໄປ · ມີ A-Z, a-z ແລະ ຕົວເລກ';
-    if (unit && !seat) e.seat = 'ເລືອກຕຳແໜ່ງ';
+    if (!f.full_name.trim()) e.full_name = L('ໃສ່ຊື່ເຕັມ');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()) && (!user || user.email || f.email.trim())) e.email = L('ອີເມວບໍ່ຖືກຕ້ອງ');
+    if (password && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/.test(password)) e.password = L('8 ຕົວຂຶ້ນໄປ · ມີ A-Z, a-z ແລະ ຕົວເລກ');
+    if (unit && !seat) e.seat = L('ເລືອກຕຳແໜ່ງ');
     if (seat === 'new') {
-      if (!ns.title.trim()) e.title = 'ໃສ່ຊື່ຕຳແໜ່ງ';
-      if (!/^[A-Z0-9][A-Z0-9_-]*$/.test(ns.code)) e.code = 'ໃຊ້ A-Z, 0-9, - ຫຼື _';
-      else if (seats.some((s) => s.code === ns.code)) e.code = 'ມີລະຫັດນີ້ແລ້ວ';
+      if (!ns.title.trim()) e.title = L('ໃສ່ຊື່ຕຳແໜ່ງ');
+      if (!/^[A-Z0-9][A-Z0-9_-]*$/.test(ns.code)) e.code = L('ໃຊ້ A-Z, 0-9, - ຫຼື _');
+      else if (seats.some((s) => s.code === ns.code)) e.code = L('ມີລະຫັດນີ້ແລ້ວ');
     }
-    if (!user && !seat && !roleId) e.seat = edRole ? 'ເລືອກພະແນກ ແລະ ຕຳແໜ່ງ ຫຼື ກຳນົດບົດບາດ' : 'ເລືອກພະແນກ ແລະ ຕຳແໜ່ງ';
+    if (!user && !seat && !roleId) e.seat = edRole ? L('ເລືອກພະແນກ ແລະ ຕຳແໜ່ງ ຫຼື ກຳນົດບົດບາດ') : L('ເລືອກພະແນກ ແລະ ຕຳແໜ່ງ');
     setErr(e);
     return !Object.keys(e).length;
   }
@@ -286,7 +286,7 @@ function UserModal({
           role_id: roleId ?? undefined,
           position_id,
         });
-        toast(`ເພີ່ມ ${data.full_name} ແລ້ວ`);
+        toast(L('ເພີ່ມ {0} ແລ້ວ', data.full_name));
         if (data.temporary_password) onSecret({ name: data.full_name, email: data.email ?? '', password: data.temporary_password, isNew: true });
         return onSaved();
       }
@@ -307,7 +307,7 @@ function UserModal({
       }
       if (edRole && roleId !== user.role_id) await api.setUserRole(user.id, roleId);
       for (const id of gone) await closeSeat(id);
-      toast('ບັນທຶກແລ້ວ');
+      toast(L('ບັນທຶກແລ້ວ'));
       onSaved();
     } catch (e) {
       toast((e as ApiError).message, true);
@@ -329,9 +329,9 @@ function UserModal({
   async function account(what: 'active' | 'unlock' | 'reset') {
     const u = user!;
     const ask = {
-      active: u.status === 'inactive' ? '' : `ປິດໃຊ້ງານບັນຊີຂອງ ${u.full_name}? ລາວຈະເຂົ້າລະບົບບໍ່ໄດ້ ຈົນກວ່າຈະເປີດຄືນ.`,
+      active: u.status === 'inactive' ? '' : L('ປິດໃຊ້ງານບັນຊີຂອງ {0}? ລາວຈະເຂົ້າລະບົບບໍ່ໄດ້ ຈົນກວ່າຈະເປີດຄືນ.', u.full_name),
       unlock: '',
-      reset: `ຕັ້ງລະຫັດຜ່ານໃໝ່ໃຫ້ ${u.full_name}? ລະຫັດເກົ່າຈະໃຊ້ບໍ່ໄດ້ທັນທີ.`,
+      reset: L('ຕັ້ງລະຫັດຜ່ານໃໝ່ໃຫ້ {0}? ລະຫັດເກົ່າຈະໃຊ້ບໍ່ໄດ້ທັນທີ.', u.full_name),
     }[what];
     if (ask && !window.confirm(ask)) return;
     setBusy(true);
@@ -342,7 +342,7 @@ function UserModal({
         const { data } = await api.resetPassword(u.id);
         if (data.temporary_password) onSecret({ name: u.full_name, email: u.email ?? '', password: data.temporary_password, isNew: false });
       }
-      toast('ບັນທຶກແລ້ວ');
+      toast(L('ບັນທຶກແລ້ວ'));
       onSaved();
     } catch (e) {
       toast((e as ApiError).message, true);
@@ -361,36 +361,36 @@ function UserModal({
 
   return (
     <Modal
-      title={user ? `${ed || edRole ? 'ແກ້ໄຂ' : 'ຂໍ້ມູນ'}: ${user.full_name}` : 'ເພີ່ມຜູ້ໃຊ້'}
+      title={user ? `${ed || edRole ? L('ແກ້ໄຂ') : L('ຂໍ້ມູນ')}: ${user.full_name}` : L('ເພີ່ມຜູ້ໃຊ້')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn sec" onClick={onClose}>
-            {ed || edRole ? 'ຍົກເລີກ' : 'ປິດ'}
+            {ed || edRole ? L('ຍົກເລີກ') : L('ປິດ')}
           </button>
           {(ed || edRole) && (
             <button type="button" className="btn" onClick={save} disabled={busy}>
-              {user ? 'ບັນທຶກ' : 'ເພີ່ມຜູ້ໃຊ້'}
+              {user ? L('ບັນທຶກ') : L('ເພີ່ມຜູ້ໃຊ້')}
             </button>
           )}
         </>
       }
     >
       <div className="row">
-        {input('full_name', 'ຊື່ ແລະ ນາມສະກຸນ *', 150, { autoFocus: !user })}
-        {input('display_name', 'ຊື່ສັ້ນ (ຕົວຢ່າງ: ທ. ສົມຊາຍ)', 100)}
+        {input('full_name', L('ຊື່ ແລະ ນາມສະກຸນ *'), 150, { autoFocus: !user })}
+        {input('display_name', L('ຊື່ສັ້ນ (ຕົວຢ່າງ: ທ. ສົມຊາຍ)'), 100)}
       </div>
       <div className="row" style={{ marginTop: 10 }}>
-        {input('email', 'ອີເມວ (ໃຊ້ເຂົ້າລະບົບ) *', 150, { type: 'email', placeholder: 'name@apb.la' })}
-        {input('phone', 'ເບີໂທ', 30)}
+        {input('email', L('ອີເມວ (ໃຊ້ເຂົ້າລະບົບ) *'), 150, { type: 'email', placeholder: 'name@apb.la' })}
+        {input('phone', L('ເບີໂທ'), 30)}
       </div>
       <div className="row" style={{ marginTop: 10 }}>
-        {input('employee_code', 'ລະຫັດພະນັກງານ', 50)}
+        {input('employee_code', L('ລະຫັດພະນັກງານ'), 50)}
         {user ? (
           <div style={{ flex: '1 1 240px' }} />
         ) : (
           <label className={'field' + (err.password ? ' bad' : '')} style={{ flex: '1 1 240px' }}>
-            <span>ລະຫັດຜ່ານ (ວ່າງໄວ້ = ລະບົບສ້າງໃຫ້)</span>
+            <span>{L('ລະຫັດຜ່ານ (ວ່າງໄວ້ = ລະບົບສ້າງໃຫ້)')}</span>
             <input type="password" value={password} maxLength={128} autoComplete="new-password" onChange={(e) => (setPassword(e.target.value), fixed('password'))} />
             {err.password && <div className="ndslot">{err.password}</div>}
           </label>
@@ -398,50 +398,50 @@ function UserModal({
       </div>
 
       <div className="rplbl">
-        <span>ພະແນກ / ຕຳແໜ່ງ</span>
+        <span>{L('ພະແນກ / ຕຳແໜ່ງ')}</span>
       </div>
       {held.map((p) => (
         <div className="ruseat" key={p.user_position_id}>
           <span>
             <b>{p.title}</b>
             <small>
-              {p.org_unit?.name_lo}
-              {p.is_primary && user!.positions.length > 1 && ' · ຕຳແໜ່ງຫຼັກ'}
-              {p.is_acting && ' · ຮັກສາການ'}
+              {nm(p.org_unit)}
+              {p.is_primary && user!.positions.length > 1 && L(' · ຕຳແໜ່ງຫຼັກ')}
+              {p.is_acting && L(' · ຮັກສາການ')}
             </small>
           </span>
           {ed && (
-            <button type="button" className="rpx" onClick={() => setGone([...gone, p.user_position_id])} aria-label={`ເອົາ ${p.title} ອອກ`} title="ເອົາອອກ">
+            <button type="button" className="rpx" onClick={() => setGone([...gone, p.user_position_id])} aria-label={L('ເອົາ {0} ອອກ', p.title)} title={L('ເອົາອອກ')}>
               ✕
             </button>
           )}
         </div>
       ))}
-      {user && !held.length && !ed && <p className="muted">ບໍ່ມີຕຳແໜ່ງ</p>}
+      {user && !held.length && !ed && <p className="muted">{L('ບໍ່ມີຕຳແໜ່ງ')}</p>}
       {ed && (
         <>
           <div className="row">
             <label className="field" style={{ flex: '1 1 240px' }}>
-              <span>{held.length ? 'ເພີ່ມຕຳແໜ່ງ · ພະແນກ' : 'ພະແນກ'}</span>
+              <span>{held.length ? L('ເພີ່ມຕຳແໜ່ງ · ພະແນກ') : L('ພະແນກ')}</span>
               <select value={unit ?? ''} onChange={(e) => pickUnit(e.target.value ? Number(e.target.value) : null)}>
-                <option value="">— ເລືອກ —</option>
+                <option value="">{L('— ເລືອກ —')}</option>
                 {units.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.name_lo}
+                    {nm(u)}
                   </option>
                 ))}
               </select>
             </label>
             <label className={'field' + (err.seat ? ' bad' : '')} style={{ flex: '1 1 240px' }}>
-              <span>ຕຳແໜ່ງ</span>
+              <span>{L('ຕຳແໜ່ງ')}</span>
               <select value={seat ?? ''} disabled={!unit} onChange={(e) => pickSeat(e.target.value)}>
-                <option value="">— ເລືອກ —</option>
+                <option value="">{L('— ເລືອກ —')}</option>
                 {unitSeats.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.title} · {s.holders.length ? s.holders.map((h) => h.full_name).join(', ') : 'ວ່າງ'}
+                    {s.title} · {s.holders.length ? s.holders.map((h) => h.full_name).join(', ') : L('ວ່າງ')}
                   </option>
                 ))}
-                {can('users:create') && <option value="new">＋ ສ້າງຕຳແໜ່ງໃໝ່…</option>}
+                {can('users:create') && <option value="new">{L('＋ ສ້າງຕຳແໜ່ງໃໝ່…')}</option>}
               </select>
               {err.seat && <div className="ndslot">{err.seat}</div>}
             </label>
@@ -449,17 +449,17 @@ function UserModal({
           {seat === 'new' && (
             <div className="rpadd row" style={{ marginTop: 10 }}>
               <label className={'field' + (err.title ? ' bad' : '')} style={{ flex: '2 1 200px' }}>
-                <span>ຊື່ຕຳແໜ່ງ *</span>
+                <span>{L('ຊື່ຕຳແໜ່ງ *')}</span>
                 <input value={ns.title} maxLength={150} autoFocus onChange={(e) => (setNs({ ...ns, title: e.target.value }), fixed('title'))} />
                 {err.title && <div className="ndslot">{err.title}</div>}
               </label>
               <label className={'field' + (err.code ? ' bad' : '')} style={{ flex: '1 1 100px' }}>
-                <span>ລະຫັດ *</span>
+                <span>{L('ລະຫັດ *')}</span>
                 <input value={ns.code} maxLength={20} onChange={(e) => (setNs({ ...ns, code: e.target.value.toUpperCase() }), fixed('code'))} />
                 {err.code && <div className="ndslot">{err.code}</div>}
               </label>
               <label className="field" style={{ flex: '2 1 220px' }}>
-                <span>ລະດັບ</span>
+                <span>{L('ລະດັບ')}</span>
                 <select value={ns.level} onChange={(e) => setNs({ ...ns, level: Number(e.target.value) })}>
                   {LEVELS.filter(([l]) => l > 0 || can('roles:update')).map(([l, t]) => (
                     <option key={l} value={l}>
@@ -476,15 +476,14 @@ function UserModal({
       {roles.length > 0 && (
         <>
           <div className="rplbl">
-            <span>ບົດບາດ</span>
+            <span>{L('ບົດບາດ')}</span>
           </div>
           <label className="rpck rprl">
             <input type="radio" name="ru-role" checked={roleId === null} disabled={!edRole} onChange={() => setRoleId(null)} />
             <span>
-              <b>ຕາມຕຳແໜ່ງ</b>
+              <b>{L('ຕາມຕຳແໜ່ງ')}</b>
               <small>
-                ໃຊ້ບົດບາດຂອງຕຳແໜ່ງທີ່ຖືຢູ່
-                {seatRole ? `: ${seatRole.name}` : user?.role && user.role_from === 'position' && !seat ? `: ${user.role.name}` : ''}
+                {L('ໃຊ້ບົດບາດຂອງຕຳແໜ່ງທີ່ຖືຢູ່{0}', seatRole ? `: ${L(seatRole.name)}` : user?.role && user.role_from === 'position' && !seat ? `: ${L(user.role.name)}` : '')}
               </small>
             </span>
           </label>
@@ -492,8 +491,8 @@ function UserModal({
             <label className="rpck rprl" key={r.id}>
               <input type="radio" name="ru-role" checked={roleId === r.id} disabled={!edRole} onChange={() => (setRoleId(r.id), fixed('seat'))} />
               <span>
-                <b>{r.name}</b>
-                {r.description && <small>{r.description}</small>}
+                <b>{L(r.name)}</b>
+                {r.description && <small>{L(r.description)}</small>}
                 <PermChips permissions={r.permissions} clearance={r.clearance} />
               </span>
             </label>
@@ -505,21 +504,21 @@ function UserModal({
         <>
           <div className="rplbl">
             <span>
-              ບັນຊີ <span className={'pill dot ' + STATUS[user.status][1]}>{STATUS[user.status][0]}</span>
+              {L('ບັນຊີ')}{' '}<span className={'pill dot ' + STATUS[user.status][1]}>{STATUS[user.status][0]}</span>
             </span>
           </div>
           <div className="row">
             {user.status === 'locked' && (
               <button type="button" className="btn sm sec" disabled={busy} onClick={() => account('unlock')}>
-                ປົດລັອກ
+                {L('ປົດລັອກ')}
               </button>
             )}
             <button type="button" className="btn sm sec" disabled={busy} onClick={() => account('reset')}>
-              ຕັ້ງລະຫັດຜ່ານໃໝ່
+              {L('ຕັ້ງລະຫັດຜ່ານໃໝ່')}
             </button>
             {!isMe && (
               <button type="button" className={'btn sm ' + (user.status === 'inactive' ? 'sec' : 'danger')} disabled={busy} onClick={() => account('active')}>
-                {user.status === 'inactive' ? 'ເປີດໃຊ້ງານຄືນ' : 'ປິດໃຊ້ງານ'}
+                {user.status === 'inactive' ? L('ເປີດໃຊ້ງານຄືນ') : L('ປິດໃຊ້ງານ')}
               </button>
             )}
           </div>
@@ -534,22 +533,22 @@ function PasswordModal({ name, email, password, isNew, toast, onClose }: { name:
   async function copy() {
     try {
       await navigator.clipboard.writeText(password);
-      toast('ກັອບປີ້ລະຫັດຜ່ານແລ້ວ');
+      toast(L('ກັອບປີ້ລະຫັດຜ່ານແລ້ວ'));
     } catch {
-      toast('ກັອບປີ້ບໍ່ໄດ້ · ເລືອກຂໍ້ຄວາມແລ້ວກົດ Ctrl+C', true);
+      toast(L('ກັອບປີ້ບໍ່ໄດ້ · ເລືອກຂໍ້ຄວາມແລ້ວກົດ Ctrl+C'), true);
     }
   }
   return (
     <Modal
-      title={isNew ? 'ເພີ່ມຜູ້ໃຊ້ແລ້ວ' : 'ລະຫັດຜ່ານໃໝ່'}
+      title={isNew ? L('ເພີ່ມຜູ້ໃຊ້ແລ້ວ') : L('ລະຫັດຜ່ານໃໝ່')}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="btn sec" onClick={copy}>
-            ກັອບປີ້ລະຫັດຜ່ານ
+            {L('ກັອບປີ້ລະຫັດຜ່ານ')}
           </button>
           <button type="button" className="btn" onClick={onClose}>
-            ປິດ
+            {L('ປິດ')}
           </button>
         </>
       }
@@ -558,7 +557,7 @@ function PasswordModal({ name, email, password, isNew, toast, onClose }: { name:
         <b>{name}</b> · {email}
       </p>
       <div className="rupw mono">{password}</div>
-      <p className="muted">ລະຫັດນີ້ສະແດງພຽງຄັ້ງດຽວ. ສົ່ງໃຫ້ເຈົ້າຂອງບັນຊີກ່ອນປິດໜ້ານີ້.</p>
+      <p className="muted">{L('ລະຫັດນີ້ສະແດງພຽງຄັ້ງດຽວ. ສົ່ງໃຫ້ເຈົ້າຂອງບັນຊີກ່ອນປິດໜ້ານີ້.')}</p>
     </Modal>
   );
 }

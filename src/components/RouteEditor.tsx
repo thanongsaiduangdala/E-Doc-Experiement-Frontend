@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Candidate } from '../types';
 import { FilterButton, hasWords, type FilterValue } from './AdminUi';
+import { L, nm } from '../i18n';
 
-const initials = (s: string) =>
+export const initials = (s: string) =>
   s
     .split(/\s+/)
     .filter(Boolean)
@@ -11,37 +12,37 @@ const initials = (s: string) =>
     .join('')
     .toUpperCase();
 
-const LEVEL_ROLE: Record<number, string> = {
-  1: 'ຜູ້ອະນຸມັດ (Approver)',
-  2: 'ຜູ້ອະນຸມັດ (Approver)',
-  3: 'ຜູ້ກວດ (Checker)',
-  4: 'ຜູ້ສ້າງ (Maker)',
+export const LEVEL_ROLE: Record<number, string> = {
+  1: L('ຜູ້ອະນຸມັດ (Approver)'),
+  2: L('ຜູ້ອະນຸມັດ (Approver)'),
+  3: L('ຜູ້ກວດ (Checker)'),
+  4: L('ຜູ້ສ້າງ (Maker)'),
 };
 
 /** A step a form can have besides real seats: "the head of the creator's own unit". Stored as a negative id, never sent to the API as a seat. */
 const isOwn = (pid: number) => pid < 0;
 
 function whoText(c: Candidate) {
-  return isOwn(c.position_id) ? holderName(c) : `${holderName(c)} · ${c.org_unit.name_lo}`;
+  return isOwn(c.position_id) ? holderName(c) : `${holderName(c)} · ${nm(c.org_unit)}`;
 }
 
 function holderName(c: Candidate) {
-  return c.holders.length ? c.holders.map((h) => h.display_name || h.full_name).join(', ') : 'ບໍ່ມີຜູ້ຮັບຜິດຊອບ (vacant)';
+  return c.holders.length ? c.holders.map((h) => h.display_name || h.full_name).join(', ') : L('ບໍ່ມີຜູ້ຮັບຜິດຊອບ (vacant)');
 }
 
 /** Read-only chain under step 1 (prototype #nd-chainview) */
 export function RouteView({ route, cands, empty }: { route: number[][]; cands: Map<number, Candidate>; empty?: React.ReactNode }) {
   if (!route.length && empty) return empty;
-  if (!route.length) return <div className="xrempty">ຍັງບໍ່ໄດ້ເລືອກຜູ້ອະນຸມັດ · ກົດ “✎ ແກ້ໄຂຜູ້ອະນຸມັດ”</div>;
+  if (!route.length) return <div className="xrempty">{L('ຍັງບໍ່ໄດ້ເລືອກຜູ້ອະນຸມັດ · ກົດ “✎ ແກ້ໄຂຜູ້ອະນຸມັດ”')}</div>;
   return (
-    <ol className="xrview" aria-label="ລຳດັບການອະນຸມັດ">
+    <ol className="xrview" aria-label={L('ລຳດັບການອະນຸມັດ')}>
       {route.map((step, i) => (
         <li className="xrvstep" key={i}>
           <div className="xrchev" aria-hidden="true">
             <span>{i + 1}</span>
           </div>
           <div className="xrvcard">
-            {step.length > 1 && <div className="xrgrph">⇉ ກຸ່ມ · ຄົນໃດຄົນໜຶ່ງອະນຸມັດ ກໍ່ຜ່ານ</div>}
+            {step.length > 1 && <div className="xrgrph">{L('⇉ ກຸ່ມ · ຄົນໃດຄົນໜຶ່ງອະນຸມັດ ກໍ່ຜ່ານ')}</div>}
             {step.map((pid) => {
               const c = cands.get(pid);
               if (!c) return null;
@@ -110,7 +111,7 @@ export function RouteEditor({
   candidates,
   excludeIds,
   seats = false,
-  title = 'ແກ້ໄຂຜູ້ອະນຸມັດ',
+  title = L('ແກ້ໄຂຜູ້ອະນຸມັດ'),
   onCancel,
   onSave,
 }: {
@@ -145,7 +146,7 @@ export function RouteEditor({
   const options = (k: string, all: [string, string][]) =>
     [...new Map(all)].map(([value, label]) => ({ value, label, count: found.filter((c) => passes(c, k) && val(c)[k] === value).length }));
   const groups = new Map<string, Candidate[]>();
-  list.forEach((c) => groups.set(c.org_unit.name_lo, [...(groups.get(c.org_unit.name_lo) ?? []), c]));
+  list.forEach((c) => groups.set(nm(c.org_unit), [...(groups.get(nm(c.org_unit)) ?? []), c]));
 
   const add = (pid: number) => setRoute((r) => [...r, [pid]]);
   const remove = (pid: number) => setRoute((r) => r.map((s) => s.filter((x) => x !== pid)).filter((s) => s.length));
@@ -257,7 +258,7 @@ export function RouteEditor({
       <div className="xredd">
         <div className="xredh">
           <h3 id="xr-edh">{title}</h3>
-          <button type="button" className="rpx" onClick={onCancel} aria-label="ປິດ ໂດຍບໍ່ບັນທຶກ" title="ປິດ ໂດຍບໍ່ບັນທຶກ">
+          <button type="button" className="rpx" onClick={onCancel} aria-label={L('ປິດ ໂດຍບໍ່ບັນທຶກ')} title={L('ປິດ ໂດຍບໍ່ບັນທຶກ')}>
             ✕
           </button>
         </div>
@@ -270,7 +271,7 @@ export function RouteEditor({
                   type="search"
                   autoFocus
                   autoComplete="off"
-                  placeholder={seats ? 'ຄົ້ນຫາ ຕຳແໜ່ງ / ຊື່ຜູ້ຖື / ພະແນກ…' : 'ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…'}
+                  placeholder={seats ? L('ຄົ້ນຫາ ຕຳແໜ່ງ / ຊື່ຜູ້ຖື / ພະແນກ…') : L('ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…')}
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   onKeyDown={(e) => {
@@ -278,25 +279,25 @@ export function RouteEditor({
                     e.preventDefault();
                     if (list.length === 1) add(list[0].position_id);
                   }}
-                  aria-label="ຄົ້ນຫາຜູ້ອະນຸມັດ"
+                  aria-label={L('ຄົ້ນຫາຜູ້ອະນຸມັດ')}
                 />
               </label>
               <FilterButton
                 value={filter}
                 onChange={setFilter}
-                resultLabel={`ສະແດງ ${list.length} ${seats ? 'ຕຳແໜ່ງ' : 'ຄົນ'}`}
+                resultLabel={seats ? L('ສະແດງ {0} ຕຳແໜ່ງ', list.length) : L('ສະແດງ {0} ຄົນ', list.length)}
                 sections={[
-                  { key: 'dept', label: 'ພະແນກ', options: options('dept', pickable.map((c) => [String(c.org_unit.id), c.org_unit.name_lo])) },
-                  { key: 'role', label: 'ບົດບາດ', options: options('role', pickable.filter((c) => LEVEL_ROLE[c.level]).map((c) => [LEVEL_ROLE[c.level], LEVEL_ROLE[c.level]])) },
+                  { key: 'dept', label: L('ພະແນກ'), options: options('dept', pickable.map((c) => [String(c.org_unit.id), nm(c.org_unit)])) },
+                  { key: 'role', label: L('ບົດບາດ'), options: options('role', pickable.filter((c) => LEVEL_ROLE[c.level]).map((c) => [LEVEL_ROLE[c.level], LEVEL_ROLE[c.level]])) },
                 ]}
               />
             </div>
-            <div className="xrlist" role="group" aria-label="ຜູ້ທີ່ເລືອກໄດ້">
+            <div className="xrlist" role="group" aria-label={L('ຜູ້ທີ່ເລືອກໄດ້')}>
               {[...groups].map(([dept, people]) => (
                 <div key={dept}>
                   <div className="xrgh">{dept}</div>
                   {people.map((c) => (
-                    <button type="button" key={c.position_id} className="xropt" onClick={() => add(c.position_id)} title="ກົດເພື່ອເພີ່ມເປັນຂັ້ນໃໝ່">
+                    <button type="button" key={c.position_id} className="xropt" onClick={() => add(c.position_id)} title={L('ກົດເພື່ອເພີ່ມເປັນຂັ້ນໃໝ່')}>
                       <span className="av" aria-hidden="true">
                         {seats ? c.level : initials(c.holders[0]?.full_name || c.code)}
                       </span>
@@ -304,7 +305,7 @@ export function RouteEditor({
                         <b>{seats ? c.title : holderName(c)}</b>
                         <span>{seats ? holderName(c) : c.title}</span>
                       </span>
-                      {c.vacant && <span className="pill warn">ວ່າງ</span>}
+                      {c.vacant && <span className="pill warn">{L('ວ່າງ')}</span>}
                       {LEVEL_ROLE[c.level] && <span className="pill dot info">{LEVEL_ROLE[c.level]}</span>}
                     </button>
                   ))}
@@ -312,27 +313,27 @@ export function RouteEditor({
               ))}
               {!list.length && (
                 <div className="xrnone muted">
-                  {q || Object.values(filter).some((x) => x.length) ? 'ບໍ່ພົບຜູ້ອະນຸມັດທີ່ກົງກັບການຄົ້ນຫາ' : 'ເລືອກໝົດແລ້ວ'}
+                  {q || Object.values(filter).some((x) => x.length) ? L('ບໍ່ພົບຜູ້ອະນຸມັດທີ່ກົງກັບການຄົ້ນຫາ') : L('ເລືອກໝົດແລ້ວ')}
                 </div>
               )}
-              {vacant > 0 && <div className="xrfoot muted">ບໍ່ສະແດງ {vacant} ຕຳແໜ່ງ: ຍັງບໍ່ມີຜູ້ຮັບຜິດຊອບ</div>}
+              {vacant > 0 && <div className="xrfoot muted">{L('ບໍ່ສະແດງ {0} ຕຳແໜ່ງ: ຍັງບໍ່ມີຜູ້ຮັບຜິດຊອບ', vacant)}</div>}
             </div>
           </div>
           <div className="xr2r" ref={paneEl}>
             <div className="xr2rh">
-              <b>ລຳດັບການອະນຸມັດ</b>
-              <span className="muted">ລາກເພື່ອຈັດລຳດັບ · ວາງໃສ່ຂັ້ນອື່ນ = ລວມກຸ່ມ</span>
+              <b>{L('ລຳດັບການອະນຸມັດ')}</b>
+              <span className="muted">{L('ລາກເພື່ອຈັດລຳດັບ · ວາງໃສ່ຂັ້ນອື່ນ = ລວມກຸ່ມ')}</span>
             </div>
             {route.length === 0 && (
               <div className="xrview">
                 {seats ? (
-                  <GhostStep title="ຍັງບໍ່ມີຂັ້ນ" hint="ກົດຕຳແໜ່ງທາງຊ້າຍ ເພື່ອເພີ່ມເປັນຂັ້ນທີ 1" />
+                  <GhostStep title={L('ຍັງບໍ່ມີຂັ້ນ')} hint={L('ກົດຕຳແໜ່ງທາງຊ້າຍ ເພື່ອເພີ່ມເປັນຂັ້ນທີ 1')} />
                 ) : (
-                  <GhostStep title="ຍັງບໍ່ໄດ້ເລືອກຜູ້ອະນຸມັດ" hint="ກົດຊື່ທາງຊ້າຍ ເພື່ອເພີ່ມເປັນຂັ້ນທີ 1" />
+                  <GhostStep title={L('ຍັງບໍ່ໄດ້ເລືອກຜູ້ອະນຸມັດ')} hint={L('ກົດຊື່ທາງຊ້າຍ ເພື່ອເພີ່ມເປັນຂັ້ນທີ 1')} />
                 )}
               </div>
             )}
-            <div className={'xrview xredl' + (drag ? ' dragging' : '')} ref={listEl} role="list" aria-label="ລຳດັບການອະນຸມັດ">
+            <div className={'xrview xredl' + (drag ? ' dragging' : '')} ref={listEl} role="list" aria-label={L('ລຳດັບການອະນຸມັດ')}>
               {route.map((step, i) => {
                 const whole = drag?.from === i && drag.pid === null;
                 const names = step.map((p) => byId.get(p)?.title).join(', ');
@@ -343,8 +344,8 @@ export function RouteEditor({
                     style={shift(whole)}
                     tabIndex={0}
                     role="listitem"
-                    aria-label={`ຂັ້ນ ${i + 1}: ${names} · ລາກ ຫຼື ກົດ ↑↓ ເພື່ອຍ້າຍ`}
-                    title="ລາກເພື່ອຍ້າຍລຳດັບ"
+                    aria-label={L('ຂັ້ນ {0}: {1} · ລາກ ຫຼື ກົດ ↑↓ ເພື່ອຍ້າຍ', i + 1, names)}
+                    title={L('ລາກເພື່ອຍ້າຍລຳດັບ')}
                     onPointerDown={(e) => startDrag(e, i, null)}
                     onKeyDown={(e) => onStepKey(e, i)}
                   >
@@ -354,7 +355,7 @@ export function RouteEditor({
                       <span>{i + 1}</span>
                     </div>
                     <div className="xrvcard">
-                      {step.length > 1 && <div className="xrgrph">⇉ ກຸ່ມ · ຄົນໃດຄົນໜຶ່ງອະນຸມັດ ກໍ່ຜ່ານ</div>}
+                      {step.length > 1 && <div className="xrgrph">{L('⇉ ກຸ່ມ · ຄົນໃດຄົນໜຶ່ງອະນຸມັດ ກໍ່ຜ່ານ')}</div>}
                       {step.map((pid) => {
                         const c = byId.get(pid);
                         const one = drag?.pid === pid;
@@ -372,7 +373,7 @@ export function RouteEditor({
                               </b>
                               {c && <small>{whoText(c)}</small>}
                             </div>
-                            <button type="button" className="xrx" title="ລຶບອອກ" aria-label={`ລຶບ ${c ? holderName(c) : pid}`} onClick={() => remove(pid)}>
+                            <button type="button" className="xrx" title={L('ລຶບອອກ')} aria-label={L('ລຶບ {0}', c ? holderName(c) : pid)} onClick={() => remove(pid)}>
                               ✕
                             </button>
                           </div>
@@ -387,10 +388,10 @@ export function RouteEditor({
         </div>
         <div className="xredf">
           <button type="button" className="btn sec" onClick={onCancel}>
-            ຍົກເລີກ
+            {L('ຍົກເລີກ')}
           </button>
           <button type="button" className="btn" onClick={() => onSave(route)}>
-            ✓ ບັນທຶກ
+            {L('✓ ບັນທຶກ')}
           </button>
         </div>
       </div>

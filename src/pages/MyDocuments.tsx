@@ -1,19 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../api';
 import { A4Page, ScaledA4, type PageValues } from '../components/A4Page';
-import { DocToolbar } from '../components/DocToolbar';
+import { DocToolbar, SORT_ICONS } from '../components/DocToolbar';
 import { STATUS_PILL } from '../components/DocTable';
 import type { CreateOptions, DocumentView } from '../types';
+import { L, nm } from '../i18n';
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
 const STATUSES = [
-  ['draft', 'ສະບັບຮ່າງ'],
-  ['in_approval', 'ລໍຖ້າອະນຸມັດ'],
-  ['approved', 'ອະນຸມັດແລ້ວ'],
-  ['returned', 'ສົ່ງກັບໃຫ້ແກ້ໄຂ'],
-  ['rejected', 'ປະຕິເສດ'],
-  ['cancelled', 'ຍົກເລີກ'],
+  ['draft', L('ສະບັບຮ່າງ')],
+  ['in_approval', L('ລໍຖ້າອະນຸມັດ')],
+  ['approved', L('ອະນຸມັດແລ້ວ')],
+  ['returned', L('ສົ່ງກັບໃຫ້ແກ້ໄຂ')],
+  ['rejected', L('ປະຕິເສດ')],
+  ['cancelled', L('ຍົກເລີກ')],
 ].map(([value, label]) => ({ value, label }));
 
 /** card date, as in the prototype: 11/12 13:45 */
@@ -23,11 +24,10 @@ const ICON = { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke
 
 /** prototype DG_SORT */
 const SORTS: { value: string; label: string; by: (a: DocumentView, b: DocumentView) => number }[] = [
-  { value: 'recent', label: 'ອັບເດດຫຼ້າສຸດ', by: (a, b) => b.updated_at.localeCompare(a.updated_at) },
-  { value: 'oldest', label: 'ເກົ່າສຸດກ່ອນ', by: (a, b) => a.updated_at.localeCompare(b.updated_at) },
-  { value: 'title', label: 'ຫົວເລື່ອງ ກ-ຮ', by: (a, b) => a.title.localeCompare(b.title, 'lo') },
-  { value: 'amount', label: 'ງົບ ສູງ → ຕ່ຳ', by: (a, b) => (b.amount ?? 0) - (a.amount ?? 0) },
-  { value: 'status', label: 'ສະຖານະ', by: (a, b) => a.status.localeCompare(b.status) },
+  { value: 'recent', label: L('ອັບເດດຫຼ້າສຸດ'), by: (a, b) => b.updated_at.localeCompare(a.updated_at) },
+  { value: 'oldest', label: L('ເກົ່າສຸດກ່ອນ'), by: (a, b) => a.updated_at.localeCompare(b.updated_at) },
+  { value: 'title', label: L('ຫົວເລື່ອງ ກ-ຮ'), by: (a, b) => a.title.localeCompare(b.title, 'lo') },
+  { value: 'status', label: L('ສະຖານະ'), by: (a, b) => a.status.localeCompare(b.status) },
 ];
 
 /** Not submitted yet, or sent back to the author (EDITABLE_STATUSES in the API) */
@@ -77,7 +77,7 @@ export function MyDocuments({
 }) {
   const [items, setItems] = useState<DocumentView[] | null>(null);
   const [full, setFull] = useState<Map<number, DocumentView>>(new Map());
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState<string[]>([]);
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<DocumentView | null>(null);
   const [tick, setTick] = useState(0);
@@ -85,13 +85,14 @@ export function MyDocuments({
 
   useEffect(() => {
     let alive = true;
-    api
-      .mine({ status: status || undefined, search: q.trim() || undefined })
-      .then(async ({ data }) => {
+    // the API filters by one status, so ask once for each ticked status
+    Promise.all((status.length ? status : [undefined]).map((x) => api.mine({ status: x, search: q.trim() || undefined })))
+      .then(async (lists) => {
         if (!alive) return;
-        setItems(data.items);
+        const found = lists.flatMap((l) => l.data.items);
+        setItems(found);
         // the list has no content; fetch each card's page for the thumbnails
-        const loaded = await Promise.all(data.items.slice(0, 24).map((d) => api.one(d.id).then((r) => r.data).catch(() => null)));
+        const loaded = await Promise.all(found.slice(0, 24).map((d) => api.one(d.id).then((r) => r.data).catch(() => null)));
         if (alive) setFull(new Map(loaded.filter(Boolean).map((d) => [d!.id, d!])));
       })
       .catch((e: ApiError) => alive && toast(e.message, true));
@@ -100,15 +101,15 @@ export function MyDocuments({
     };
   }, [status, q, reloadKey, tick, toast]);
 
-  const [type, setType] = useState('');
+  const [type, setType] = useState<string[]>([]);
   const [sort, setSort] = useState('recent');
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('edoc.docs.view') === 'list' ? 'list' : 'grid'));
   useEffect(() => localStorage.setItem('edoc.docs.view', view), [view]);
 
   // status and search are asked of the API; type and order are applied to what came back
-  const types = [...new Set([...(items ?? []).map((d) => d.document_type?.name_lo ?? ''), type])].filter(Boolean);
-  const shown = (items ?? []).filter((d) => !type || d.document_type?.name_lo === type).sort(SORTS.find((x) => x.value === sort)!.by);
-  const filtering = !!(q || status || type);
+  const types = [...new Set([...(items ?? []).map((d) => nm(d.document_type) ?? ''), ...type])].filter(Boolean);
+  const shown = (items ?? []).filter((d) => !type.length || type.includes(nm(d.document_type) ?? '')).sort(SORTS.find((x) => x.value === sort)!.by);
+  const filtering = !!(q || status.length || type.length);
   const openDoc = (d: DocumentView) => (d.status === 'draft' || d.status === 'cancelled' ? show(full.get(d.id) ?? d) : onOpen(d.id));
 
   /** The gallery may hold only a summary (no page text) or an old status, so read the document again first */
@@ -132,7 +133,7 @@ export function MyDocuments({
       } else {
         setOpen(data);
         setTick((t) => t + 1);
-        toast(`ແກ້ໄຂບໍ່ໄດ້ແລ້ວ · ສະຖານະ: ${data.status_label}`, true);
+        toast(L('ແກ້ໄຂບໍ່ໄດ້ແລ້ວ · ສະຖານະ: {0}', data.status_label), true);
       }
     } catch (e) {
       toast((e as ApiError).message, true);
@@ -142,10 +143,10 @@ export function MyDocuments({
   }
 
   async function cancel(d: DocumentView) {
-    if (!window.confirm(`ຍົກເລີກສະບັບຮ່າງ “${d.title}”?`)) return;
+    if (!window.confirm(L('ຍົກເລີກສະບັບຮ່າງ “{0}”?', d.title))) return;
     try {
       await api.cancel(d.id);
-      toast('ຍົກເລີກສະບັບຮ່າງແລ້ວ');
+      toast(L('ຍົກເລີກສະບັບຮ່າງແລ້ວ'));
       setOpen(null);
       setTick((t) => t + 1);
     } catch (e) {
@@ -156,7 +157,7 @@ export function MyDocuments({
   return (
     <div className="page">
       <button className="btn ndfab" onClick={onNew} disabled={!opts}>
-        <span>ສ້າງເອກະສານໃໝ່</span>
+        <span>{L('ສ້າງເອກະສານໃໝ່')}</span>
         <i className="ndfabi" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
             <path d="M12 5v14M5 12h14" />
@@ -170,35 +171,34 @@ export function MyDocuments({
         onQ={setQ}
         onClear={() => {
           setQ('');
-          setStatus('');
-          setType('');
+          setStatus([]);
+          setType([]);
         }}
         onReload={() => setTick((t) => t + 1)}
         filtering={filtering}
-        filterLabel={[STATUSES.find((x) => x.value === status)?.label, type].filter(Boolean).join(' · ') || 'ທັງໝົດ'}
         filters={[
-          { title: 'ສະຖານະ', value: status, onPick: setStatus, options: [{ value: '', label: 'ທັງໝົດ' }, ...STATUSES] },
-          { title: 'ປະເພດ', value: type, onPick: setType, options: [{ value: '', label: 'ທັງໝົດ' }, ...types.map((t) => ({ value: t, label: t }))] },
+          { title: L('ສະຖານະ'), values: status, onChange: setStatus, options: STATUSES },
+          { title: L('ປະເພດ'), values: type, onChange: setType, options: types.map((t) => ({ value: t, label: t })) },
         ]}
         view={view}
         onView={setView}
-        sort={{ title: 'ຈັດລຽງ', value: sort, onPick: setSort, options: SORTS }}
+        sort={{ title: L('ຈັດລຽງ'), value: sort, onPick: setSort, options: SORTS.map((x) => ({ ...x, icon: SORT_ICONS[x.value] })) }}
       />
 
       {items === null ? (
-        <div className="dempty">ກຳລັງໂຫຼດ…</div>
+        <div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div>
       ) : shown.length === 0 ? (
-        <div className="dempty">{filtering ? 'ບໍ່ພົບເອກະສານຕາມຕົວກັ່ນຕອງ' : 'ຍັງບໍ່ມີເອກະສານ · ກົດ “ສ້າງເອກະສານໃໝ່” ເພື່ອເລີ່ມ'}</div>
+        <div className="dempty">{filtering ? L('ບໍ່ພົບເອກະສານຕາມຕົວກັ່ນຕອງ') : L('ຍັງບໍ່ມີເອກະສານ · ກົດ “ສ້າງເອກະສານໃໝ່” ເພື່ອເລີ່ມ')}</div>
       ) : view === 'list' ? (
         <div className="rgtcard">
           <table className="rgtbl">
             <thead>
               <tr>
-                <th>ຫົວເລື່ອງ</th>
-                <th>ປະເພດ</th>
-                <th>ເລກທີ</th>
-                <th>ອັບເດດ</th>
-                <th>ສະຖານະ</th>
+                <th>{L('ຫົວເລື່ອງ')}</th>
+                <th>{L('ປະເພດ')}</th>
+                <th>{L('ເລກທີ')}</th>
+                <th>{L('ອັບເດດ')}</th>
+                <th>{L('ສະຖານະ')}</th>
               </tr>
             </thead>
             <tbody>
@@ -210,8 +210,8 @@ export function MyDocuments({
                       {d.title}
                     </b>
                   </td>
-                  <td>{d.document_type?.name_lo}</td>
-                  <td className="mono">{d.doc_number ?? 'ຍັງບໍ່ອອກເລກ'}</td>
+                  <td>{nm(d.document_type)}</td>
+                  <td className="mono">{d.doc_number ?? L('ຍັງບໍ່ອອກເລກ')}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(d.updated_at)}</td>
                   <td>
                     <span className={'pill ' + (STATUS_PILL[d.status] ?? 'gray')}>{d.status_label}</span>
@@ -263,7 +263,7 @@ export function MyDocuments({
                       edit(d);
                     }}
                   >
-                    {d.status === 'returned' ? 'ແກ້ໄຂ' : 'ແກ້ໄຂຮ່າງ'}
+                    {d.status === 'returned' ? L('ແກ້ໄຂ') : L('ແກ້ໄຂຮ່າງ')}
                     <svg {...ICON}>
                       <path d="M4 20h4L19 9l-4-4L4 16z" />
                       <path d="m13.5 6.5 4 4" />
@@ -292,7 +292,7 @@ export function MyDocuments({
                     <span className="dic" aria-hidden="true">
                       📄
                     </span>
-                    <span>{d.document_type?.name_lo}</span>
+                    <span>{nm(d.document_type)}</span>
                     <span className="ddt" title={fmtDate(d.updated_at)}>
                       {shortDate(d.updated_at)}
                     </span>
@@ -311,15 +311,15 @@ export function MyDocuments({
               <h3>{open.title}</h3>
               {open.status === 'draft' && (
                 <button className="btn sec sm" style={{ color: '#fff', borderColor: '#fff' }} onClick={() => cancel(open)}>
-                  ຍົກເລີກສະບັບຮ່າງ
+                  {L('ຍົກເລີກສະບັບຮ່າງ')}
                 </button>
               )}
               {EDITABLE.includes(open.status) && (
                 <button className="btn sm" style={{ background: '#fff', color: 'var(--accent)' }} disabled={busy} onClick={() => edit(open)}>
-                  ✎ ແກ້ໄຂ
+                  {L('✎ ແກ້ໄຂ')}
                 </button>
               )}
-              <button className="ndx" onClick={() => setOpen(null)} aria-label="ປິດ">
+              <button className="ndx" onClick={() => setOpen(null)} aria-label={L('ປິດ')}>
                 ✕
               </button>
             </div>
@@ -332,11 +332,11 @@ export function MyDocuments({
               <div className="side">
                 <span className={'pill ' + (STATUS_PILL[open.status] ?? 'gray')}>{open.status_label}</span>{' '}
                 <span className="pill gray">{open.secrecy_label}</span>
-                <h4>ເລກທີ</h4>
-                <div className="mono">{open.doc_number ?? '— (ອອກເມື່ອສົ່ງອະນຸມັດ)'}</div>
-                <h4>ລາຍລະອຽດ</h4>
+                <h4>{L('ເລກທີ')}</h4>
+                <div className="mono">{open.doc_number ?? L('— (ອອກເມື່ອສົ່ງອະນຸມັດ)')}</div>
+                <h4>{L('ລາຍລະອຽດ')}</h4>
                 <div>
-                  {open.document_type?.name_lo} · {open.org_unit?.name_lo}
+                  {nm(open.document_type)} · {nm(open.org_unit)}
                   <br />
                   {open.amount !== null && (
                     <>
@@ -344,22 +344,22 @@ export function MyDocuments({
                       <br />
                     </>
                   )}
-                  📁 {open.folder?.name_lo ?? 'ທົ່ວໄປ'}
+                  📁 {nm(open.folder) ?? L('ທົ່ວໄປ')}
                 </div>
-                <h4>ສາຍອະນຸມັດ</h4>
+                <h4>{L('ສາຍອະນຸມັດ')}</h4>
                 {(open.route ?? []).map((s) => (
                   <div key={s.step_order} style={{ marginBottom: 6 }}>
                     <b>{s.step_order}.</b>{' '}
                     {s.seats.map((x) => (
                       <span key={x.step_id} style={{ display: 'block', marginLeft: 16 }}>
                         {x.holders[0]?.full_name ?? x.code} · {x.title}{' '}
-                        <span className={'pill ' + (x.status === 'current' ? 'sent' : 'gray')}>{x.status === 'current' ? 'ລໍຖ້າເຊັນ' : x.status === 'waiting' ? 'ລໍຖ້າ' : x.status}</span>
+                        <span className={'pill ' + (x.status === 'current' ? 'sent' : 'gray')}>{x.status === 'current' ? L('ລໍຖ້າເຊັນ') : x.status === 'waiting' ? L('ລໍຖ້າ') : x.status}</span>
                       </span>
                     ))}
                   </div>
                 ))}
                 {!open.route?.length && <div className="muted">—</div>}
-                <h4>ປະຫວັດເວີຊັນ</h4>
+                <h4>{L('ປະຫວັດເວີຊັນ')}</h4>
                 <ul className="vlist">
                   {(open.versions ?? []).map((v) => (
                     <li key={v.id}>

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import logo from '../assets/apb-logo.png';
 import { sanitize } from '../sanitize';
 import { LAY_FONT, type PageLayout } from './EditorRibbon';
+import { L } from '../i18n';
 
 export interface Signer {
   title: string;
@@ -155,7 +156,7 @@ export function A4Page({
             className="aft"
             contentEditable
             suppressContentEditableWarning
-            data-ph="ຫົວເລື່ອງເອກະສານ"
+            data-ph={L('ຫົວເລື່ອງເອກະສານ')}
             spellCheck={false}
             onInput={(e) => onTitle?.((e.target as HTMLDivElement).textContent ?? '')}
           />
@@ -168,7 +169,7 @@ export function A4Page({
             className="afb"
             contentEditable
             suppressContentEditableWarning
-            data-ph="ພິມເນື້ອໃນຢູ່ບ່ອນນີ້…"
+            data-ph={L('ພິມເນື້ອໃນຢູ່ບ່ອນນີ້…')}
             spellCheck={false}
             onInput={(e) => onBody?.((e.target as HTMLDivElement).innerHTML)}
           />
