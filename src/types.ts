@@ -160,6 +160,8 @@ export interface DocumentView {
   } | null;
   /** everyone it is shared with; empty for people who are only shared with */
   shares?: Share[];
+  /** documents this one refers to; only sent to its creator */
+  references?: number[];
   route?: { step_order: number; mode: string; seats: RouteSeat[] }[];
   versions?: { id: number; version_label: string; change_note: string | null; created_at: string }[];
   submitted_at: string | null;
@@ -188,6 +190,8 @@ export interface Draft {
   /** each inner array = one step; several seats = they sign at the same time */
   route: number[][];
   shares: Share[];
+  /** ids of documents this one refers to (ເອກະສານອ້າງອີງ) */
+  references: number[];
   /** page settings from the ຮູບແບບໜ້າ tab, kept in form_data.layout */
   layout: { font: 'phet' | 'sans' | 'serif' | 'tnr' | 'phtn'; lh: number };
 }
@@ -283,6 +287,8 @@ export interface DocRow {
   status_label: string;
   secrecy_label: string;
   is_urgent: boolean;
+  amount: number | null;
+  currency: string | null;
   document_type: string;
   org_unit: string;
   creator: string | null;
@@ -294,16 +300,19 @@ export interface DocRow {
   with: string[];
 }
 
-export type InboxTab = 'waiting' | 'opinions' | 'returned' | 'shared' | 'upcoming' | 'decided';
+export type InboxTab = 'waiting' | 'opinions' | 'returned' | 'to_send' | 'to_ack' | 'shared' | 'upcoming' | 'decided';
 export type Inbox = Record<InboxTab, DocRow[]>;
 export interface Counts {
   waiting: number;
   opinions: number;
   returned: number;
+  to_send: number;
+  to_ack: number;
+  letters: number;
   total: number;
 }
 
-export type EventKind = 'submit' | 'approve' | 'reject' | 'return' | 'step_back' | 'reassign' | 'comment' | 'opinion_ask' | 'opinion' | 'share';
+export type EventKind = 'submit' | 'approve' | 'reject' | 'return' | 'step_back' | 'reassign' | 'comment' | 'opinion_ask' | 'opinion' | 'share' | 'send' | 'ack';
 export interface DocEvent {
   id: number;
   kind: EventKind;
@@ -313,7 +322,21 @@ export interface DocEvent {
   position_title: string | null;
   target: string | null;
   text: string | null;
+  /** a comment on a piece of the document: its words, and where they are */
+  quote: string | null;
+  anchors: NoteAnchor[] | null;
+  /** sent back: the comments that have to be dealt with */
+  comment_ids: number[] | null;
   created_at: string;
+}
+
+/** Selected text of the title or body: offset, the text, and up to 24 characters on each side */
+export interface NoteAnchor {
+  k: 'title' | 'body';
+  s: number;
+  t: string;
+  pre: string;
+  suf: string;
 }
 
 export interface Opinion {
@@ -330,8 +353,13 @@ export interface Opinion {
 export interface ApprovalView extends DocumentView {
   /** the text needs the access code first */
   locked: boolean;
+  /** full = you are part of it; the others were shared with, or it is open to everyone */
+  access: 'full' | 'comment' | 'view';
   events: DocEvent[];
   opinions: Opinion[];
+  delivery: Delivery;
+  /** you decide for a seat you act for (ຮັກສາການແທນ) */
+  acting: boolean;
   can: { decide: boolean; step_back: boolean; reassign: boolean; ask: boolean; answer: boolean; comment: boolean; share: boolean };
 }
 
@@ -345,10 +373,22 @@ export interface Adviser {
   org_unit: string | null;
 }
 
+/** A card under ຕິດຕາມເອກະສານ: a document you are part of and the last thing that happened to it */
+export interface FollowCard {
+  document: DocumentView & { locked: boolean };
+  /** ລັບ and above: no title or text on the card */
+  secret: boolean;
+  at: string;
+  event: { kind: EventKind; user_name: string; target: string | null } | null;
+  /** what is expected of you */
+  todo: 'approve' | 'opinion' | 'fix' | null;
+}
+
 export interface DashboardData {
   scope: 'own' | 'unit' | 'all';
   me: Counts & { in_progress: number; drafts: number; approved: number };
   units: { id: number; name_lo: string; pending: number; approved: number; over_7: number; avg_age: number; aging: number[] }[];
+  follow: FollowCard[];
   recent: { id: number; kind: EventKind; user_name: string; target: string | null; created_at: string; document_id: number; title: string; doc_number: string | null }[];
 }
 
@@ -391,4 +431,221 @@ export interface FormInput {
   body: string;
   chain: ChainStep[];
   access: { mode: FormAccessMode; org_unit_ids: number[] };
+}
+
+// ---------- ການສົ່ງເອກະສານ (delivery to departments) ----------
+
+export interface Delivery {
+  recipients: { id: number; org_unit: UnitRef; sent_at: string | null; acknowledged_at: string | null; acknowledged_name: string | null; can_ack: boolean }[];
+  can_choose: boolean;
+  can_send: boolean;
+}
+
+// ---------- ເອກະສານເຊື່ອມໂຍງ, ເວີຊັນ ----------
+
+export interface LinkNode {
+  id: number;
+  /** null: you may not open this one */
+  title: string | null;
+  doc_number: string | null;
+  document_type: string | null;
+  status: string | null;
+  status_label: string | null;
+  date: string | null;
+  children: LinkNode[];
+}
+export interface VersionText {
+  id: number;
+  version_label: string;
+  change_note: string | null;
+  edited_by_name: string | null;
+  created_at: string;
+  content: string;
+}
+
+// ---------- ມອບສິດ / ຮັກສາການແທນ ----------
+
+export interface DelegationRow {
+  id: number;
+  position: { id: number; code: string; title: string };
+  org_unit: string;
+  holder: string | null;
+  to_user: { id: number; full_name: string | null };
+  start_date: string;
+  end_date: string;
+  reason: string | null;
+  document_types: { id: number; name_lo: string; name_en: string | null }[];
+  state: 'on' | 'future' | 'ended';
+  can_end: boolean;
+}
+export interface DelegationOptions {
+  may: boolean;
+  seats: Candidate[];
+  people: { user_id: number; full_name: string; title: string; org_unit: string }[];
+  document_types: { id: number; name_lo: string; name_en: string | null }[];
+}
+export interface DelegationInput {
+  from_position_id: number;
+  to_user_id: number;
+  start_date: string;
+  end_date: string;
+  reason?: string;
+  document_type_ids?: number[];
+}
+
+// ---------- ລາຍນ້ຳ, ບັນທຶກການເຂົ້າລະບົບ ----------
+
+export interface Watermark {
+  on: boolean;
+  name: boolean;
+  ip: boolean;
+  time: boolean;
+  text: boolean;
+  text_value: string;
+  opacity: number;
+  angle: number;
+  layout: 'tile' | 'center';
+}
+export interface WatermarkInfo {
+  settings: Watermark;
+  defaults: Watermark;
+  viewer_ip: string;
+}
+export interface LoginRow {
+  id: number;
+  at: string;
+  email: string | null;
+  full_name: string | null;
+  result: 'ok' | 'failed' | 'locked';
+  detail: string | null;
+  ip: string | null;
+  user_agent: string | null;
+}
+
+// ---------- ຄົ້ນຫາ ແລະ ຈັດເກັບ ----------
+
+export interface ArchiveDoc {
+  id: number;
+  title: string;
+  doc_number: string | null;
+  document_type: string;
+  status: string;
+  status_label: string;
+  approved_at: string | null;
+  retention_until: string | null;
+}
+export interface Cabinet {
+  document_type_id: number;
+  name_lo: string;
+  name_en: string | null;
+  retention_years: number | null;
+  year: number;
+  count: number;
+}
+export interface ArchiveOverview {
+  expiring: ArchiveDoc[];
+  cabinets: Cabinet[];
+  years: number[];
+}
+export interface ArchiveResult {
+  limit: number;
+  documents: (ArchiveDoc & { snippet: string | null })[];
+  letters: (LetterRow & { snippet: string | null })[];
+}
+
+// ---------- ຈົດໝາຍເຂົ້າ / ອອກ ----------
+
+export type LetterDir = 'in' | 'out';
+export type LetterAction = 'submit' | 'pass' | 'return' | 'return_source' | 'approve' | 'decide' | 'dispatch' | 'check' | 'dept_reply' | 'finish' | 'send' | 'comment';
+export interface LetterRow {
+  id: number;
+  direction: LetterDir;
+  track_no: string;
+  doc_number: string | null;
+  /** above your clearance: subject, text and files are left out */
+  hidden: boolean;
+  external_ref_no: string | null;
+  party: string;
+  subject: string | null;
+  letter_date: string;
+  received_date: string;
+  urgency: string;
+  secrecy_label: string;
+  status: string;
+  status_label: string;
+  final: boolean;
+  due_date: string;
+  days_left: number;
+  coordinator: { id: number; full_name: string | null };
+  waiting_for: string | null;
+  my_turn: boolean;
+  updated_at: string;
+}
+export interface LetterPerson {
+  user_id: number;
+  full_name: string;
+  title: string;
+  level: number;
+  org_unit_id: number;
+  org_unit: string;
+  clearance: number;
+}
+export interface LetterFile {
+  id: number;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+}
+export interface Letter extends LetterRow {
+  body: string;
+  letter_type: string;
+  form: string;
+  delivery: string;
+  secrecy: Secrecy;
+  registrar: { id: number; full_name: string | null };
+  approvers: { user_id: number; name: string; done_at: string | null }[];
+  targets: { org_unit_id: number; name_lo: string; name_en: string | null; checked_by: string | null; checked_at: string | null; can_check: boolean }[];
+  dispatch_kind: 'exec' | 'notice' | null;
+  linked: { id: number; track_no: string; direction: LetterDir; status: string; status_label: string }[];
+  events: { id: number; tone: string; user_name: string; action: string; text: string | null; created_at: string }[];
+  files: LetterFile[];
+  actions: LetterAction[];
+  can_edit: boolean;
+  approver_candidates: LetterPerson[];
+}
+export interface LetterOptions {
+  can_register: boolean;
+  types: string[];
+  forms: string[];
+  deliveries: string[];
+  urgencies: { value: string; days: number }[];
+  secrecy_levels: { value: Secrecy; label: string; rank: number }[];
+  org_units: UnitRef[];
+  people: LetterPerson[];
+}
+export interface LetterInput {
+  direction: LetterDir;
+  external_ref_no?: string;
+  party: string;
+  subject: string;
+  body?: string;
+  letter_date: string;
+  received_date: string;
+  letter_type: string;
+  form: string;
+  delivery: string;
+  urgency: string;
+  secrecy: Secrecy;
+  coordinator_user_id: number;
+}
+export interface LetterMove {
+  action: LetterAction;
+  note?: string;
+  approver_ids?: number[];
+  needs_reply?: boolean;
+  coordinator_user_id?: number;
+  org_unit_ids?: number[];
+  kind?: 'exec' | 'notice';
+  org_unit_id?: number;
 }

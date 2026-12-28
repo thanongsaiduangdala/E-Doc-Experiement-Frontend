@@ -79,6 +79,41 @@ export const skippedText = (s: string) =>
         .replace('(ວ່າງ ຫຼື ເປັນທ່ານເອງ)', `(${L('ວ່າງ ຫຼື ເປັນທ່ານເອງ')})`)
     : s;
 
+/** Fixed phrases in the history of a letter and in the sign-in log, written by the API in Lao. Longer ones first. */
+const PHRASES: [string, string][] = [
+  ['ລົງທະບຽນ → ສົ່ງກອງເລຂາກວດສອບ', 'Registered → sent to the secretariat to check'],
+  ['ສ້າງຮ່າງໜັງສືອອກ', 'Outgoing draft created'],
+  ['ສ້າງຮ່າງໜັງສືຕອບ ເຊື່ອມກັບ', 'Draft answer created for'],
+  ['ມີແຈ້ງຕອບ · ສ້າງຮ່າງ', 'Needs an answer · draft created:'],
+  ['ບໍ່ຕ້ອງຕອບ → ລໍຖ້າສົ່ງພະແນກ', 'No answer needed → to be sent to departments'],
+  ['ສົ່ງກອງເລຂາກວດສອບ', 'Sent to the secretariat to check'],
+  ['ກວດສອບຜ່ານ', 'Checked'],
+  ['ໃຊ້ເລກທີເດີມ', 'keeps number'],
+  ['ອອກເລກທີ', 'number issued:'],
+  ['ສົ່ງຜູ້ບໍລິຫານ', 'sent to management'],
+  ['ຜູ້ບໍລິຫານມີຄຳເຫັນ · ສົ່ງຄືນແກ້ໄຂ', 'Management · returned for changes'],
+  ['ກວດບໍ່ຜ່ານ · ສົ່ງຄືນແກ້ໄຂ', 'Check failed · returned for changes'],
+  ['ສົ່ງຄືນຕົ້ນທາງ', 'Returned to the sender'],
+  ['ຜູ້ບໍລິຫານອະນຸມັດ → ພ້ອມສົ່ງອອກ', 'Management approved → ready to send'],
+  ['ຜູ້ບໍລິຫານອະນຸມັດ → ລໍຖ້າຕັດສິນເລື່ອງແຈ້ງຕອບ', 'Management approved → decide whether to answer'],
+  ['ອະນຸມັດ → ສົ່ງຜູ້ອະນຸມັດຄົນຖັດໄປ', 'Approved → next approver'],
+  ['ກອງເລຂາສົ່ງໄປ', 'Secretariat sent to'],
+  ['ແຈ້ງວ່າຕ້ອງຕອບກັບ → ສົ່ງຄືນຕັດສິນ', 'says an answer is needed → back for a decision'],
+  ['ແຈ້ງການແລ້ວ → ສຳເລັດ', 'Notice given → done'],
+  ['ຈັດຕັ້ງປະຕິບັດແລ້ວ → ສຳເລັດ', 'Acted on → done'],
+  ['ກວດສອບແລ້ວ', 'has checked it'],
+  ['ສົ່ງອອກແລ້ວ ເຖິງ', 'Sent to'],
+  ['ສົ່ງໜັງສືຕອບ', 'Answer'],
+  ['ແລ້ວ → ລໍຖ້າສົ່ງພະແນກ', 'sent → to be sent to departments'],
+  ['ແກ້ໄຂຂໍ້ມູນ', 'Details changed'],
+  ['ແນບໄຟລ໌', 'Files attached:'],
+  ['ຈັດຕັ້ງປະຕິບັດ', 'for action'],
+  ['ແຈ້ງການ', 'notice'],
+  ['ຄຳເຫັນ', 'Comment'],
+  ['ຜິດລະຫັດ', 'Wrong password'],
+];
+export const historyText = (s: string) => (en ? PHRASES.reduce((t, [lo, e]) => t.replace(lo, e), s) : s);
+
 const LABELS = new Set(['status_label', 'secrecy_label', 'level_label', 'label']);
 /** Fixed labels in API answers, and `org_unit` beside `org_unit_en`, in the chosen language. What people typed is left alone. */
 export function localize<T>(data: T): T {

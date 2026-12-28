@@ -33,6 +33,11 @@ const IC = {
       <path d="M3 3h8v8H3V3zm10 0h8v8h-8V3zM3 13h8v8H3v-8zm10 0h8v8h-8v-8z" />
     </svg>
   ),
+  newFolder: (
+    <svg {...stroke} width="21" height="21" strokeWidth="2">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.500v5M9.500 13h5" />
+    </svg>
+  ),
   list: (
     <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
       <path fillRule="evenodd" d="M3 4h18v16H3V4zm2 2v3h14V6H5zm0 5v2h14v-2H5zm0 4v3h14v-3H5z" />
@@ -157,6 +162,7 @@ export function DocToolbar({
   filters,
   view,
   onView,
+  onNewFolder,
   sort,
 }: {
   /** at the far right of the line */
@@ -170,6 +176,7 @@ export function DocToolbar({
   filters: CheckSection[];
   view: 'grid' | 'list';
   onView: (v: 'grid' | 'list') => void;
+  onNewFolder: () => void;
   sort: Section;
 }) {
   const other = view === 'grid' ? 'list' : 'grid';
@@ -209,6 +216,9 @@ export function DocToolbar({
       <div className="dgctl dgview">
         <button type="button" className="dgib" onClick={() => onView(other)} title={viewLabel} aria-label={viewLabel}>
           {IC[other]}
+        </button>
+        <button type="button" className="dgib" onClick={onNewFolder} title={L('ສ້າງແຟ້ມໃໝ່')} aria-label={L('ສ້າງແຟ້ມໃໝ່')}>
+          {IC.newFolder}
         </button>
       </div>
       {end}

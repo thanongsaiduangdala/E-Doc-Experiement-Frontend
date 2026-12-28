@@ -1,7 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
 import { api, ApiError } from '../api';
 import { A4Page, ScaledA4, type PageValues } from '../components/A4Page';
 import { DocToolbar, SORT_ICONS } from '../components/DocToolbar';
+import { FolderBar, MoveDialog, type Naming, type Place } from '../components/Folders';
+import { PlusMenu } from '../components/PlusMenu';
 import { STATUS_PILL } from '../components/DocTable';
 import type { CreateOptions, DocumentView } from '../types';
 import { L, nm } from '../i18n';
@@ -58,18 +60,28 @@ export function pageOf(d: DocumentView, opts: CreateOptions | null) {
 /** "ເອກະສານຂອງຂ້ອຍ" gallery with the big "ສ້າງເອກະສານໃໝ່" button (prototype v2new, step 0) */
 export function MyDocuments({
   account,
+  plus,
   opts,
   reloadKey,
   onNew,
+  onNewLetter,
+  onFolders,
   onEdit,
   onOpen,
   toast,
 }: {
   /** bell and account, shown at the end of the toolbar */
   account: ReactNode;
+  /** ແຟ້ມເອກະສານ: ＋ with a menu, instead of the ສ້າງເອກະສານໃໝ່ button */
+  plus?: boolean;
   opts: CreateOptions | null;
   reloadKey: number;
-  onNew: () => void;
+  /** a new document, kept in the open folder */
+  onNew: (folderId: number | null) => void;
+  /** left out for people who may not register letters */
+  onNewLetter?: () => void;
+  /** a folder was made, renamed or deleted */
+  onFolders: () => void;
   onEdit: (d: DocumentView) => void;
   /** the approval page of a submitted document */
   onOpen: (id: number) => void;
@@ -82,11 +94,20 @@ export function MyDocuments({
   const [open, setOpen] = useState<DocumentView | null>(null);
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [place, setPlace] = useState<Place>(null);
+  const [naming, setNaming] = useState<Naming>(null);
+  const [type, setType] = useState<string[]>([]);
+  const [moving, setMoving] = useState<DocumentView | null>(null);
+  const [dragged, setDragged] = useState<DocumentView | null>(null);
+  // the top shows what is in no folder; a search there looks in every folder
+  const inside = place && place !== 'shared' ? place.id : null;
+  const folder = inside ?? (q.trim() || status.length || type.length ? undefined : 0);
+  const create = () => onNew(inside);
 
   useEffect(() => {
     let alive = true;
     // the API filters by one status, so ask once for each ticked status
-    Promise.all((status.length ? status : [undefined]).map((x) => api.mine({ status: x, search: q.trim() || undefined })))
+    Promise.all((status.length ? status : [undefined]).map((x) => api.mine({ status: x, search: q.trim() || undefined, folder })))
       .then(async (lists) => {
         if (!alive) return;
         const found = lists.flatMap((l) => l.data.items);
@@ -99,9 +120,8 @@ export function MyDocuments({
     return () => {
       alive = false;
     };
-  }, [status, q, reloadKey, tick, toast]);
+  }, [status, q, folder, reloadKey, tick, toast]);
 
-  const [type, setType] = useState<string[]>([]);
   const [sort, setSort] = useState('recent');
   const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('edoc.docs.view') === 'list' ? 'list' : 'grid'));
   useEffect(() => localStorage.setItem('edoc.docs.view', view), [view]);
@@ -142,6 +162,29 @@ export function MyDocuments({
     }
   }
 
+  /** drag a document onto a folder */
+  const drag = (d: DocumentView) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', d.title);
+      // the page may not change while the browser takes its picture of the card
+      setTimeout(() => setDragged(d), 0);
+    },
+    onDragEnd: () => setDragged(null),
+  });
+  async function dropIn(folderId: number | null) {
+    const d = dragged;
+    setDragged(null);
+    if (!d || (d.folder?.id ?? null) === folderId) return;
+    try {
+      toast('✓ ' + (await api.moveDocument(d.id, folderId)).message);
+      setTick((t) => t + 1);
+    } catch (e) {
+      toast((e as ApiError).message, true);
+    }
+  }
+
   async function cancel(d: DocumentView) {
     if (!window.confirm(L('ຍົກເລີກສະບັບຮ່າງ “{0}”?', d.title))) return;
     try {
@@ -156,39 +199,63 @@ export function MyDocuments({
 
   return (
     <div className="page">
-      <button className="btn ndfab" onClick={onNew} disabled={!opts}>
-        <span>{L('ສ້າງເອກະສານໃໝ່')}</span>
-        <i className="ndfabi" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-        </i>
-      </button>
+      {plus ? (
+        <PlusMenu
+          items={[
+            ...(onNewLetter ? [{ label: L('ຈົດໝາຍເຂົ້າ / ອອກ · ລົງທະບຽນໃໝ່'), icon: '📨', onPick: onNewLetter }] : []),
+            ...(opts ? [{ label: L('ສ້າງເອກະສານ'), icon: '📄', onPick: create }] : []),
+          ]}
+        />
+      ) : (
+        <button className="btn ndfab" onClick={create} disabled={!opts}>
+          <span>{L('ສ້າງເອກະສານໃໝ່')}</span>
+          <i className="ndfabi" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </i>
+        </button>
+      )}
 
       <DocToolbar
         end={account}
         q={q}
         onQ={setQ}
         onClear={() => {
+          setPlace(null);
           setQ('');
           setStatus([]);
           setType([]);
         }}
         onReload={() => setTick((t) => t + 1)}
-        filtering={filtering}
+        filtering={filtering || place !== null}
         filters={[
           { title: L('ສະຖານະ'), values: status, onChange: setStatus, options: STATUSES },
           { title: L('ປະເພດ'), values: type, onChange: setType, options: types.map((t) => ({ value: t, label: t })) },
         ]}
         view={view}
         onView={setView}
+        onNewFolder={() => setNaming('new')}
         sort={{ title: L('ຈັດລຽງ'), value: sort, onPick: setSort, options: SORTS.map((x) => ({ ...x, icon: SORT_ICONS[x.value] })) }}
       />
 
-      {items === null ? (
+      <FolderBar
+        place={place}
+        setPlace={setPlace}
+        naming={naming}
+        setNaming={setNaming}
+        dragging={!!dragged}
+        onDrop={dropIn}
+        reloadKey={tick + reloadKey}
+        onChanged={onFolders}
+        onOpen={onOpen}
+        toast={toast}
+      />
+
+      {place === 'shared' ? null : items === null ? (
         <div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div>
       ) : shown.length === 0 ? (
-        <div className="dempty">{filtering ? L('ບໍ່ພົບເອກະສານຕາມຕົວກັ່ນຕອງ') : L('ຍັງບໍ່ມີເອກະສານ · ກົດ “ສ້າງເອກະສານໃໝ່” ເພື່ອເລີ່ມ')}</div>
+        <div className="dempty">{filtering ? L('ບໍ່ພົບເອກະສານຕາມຕົວກັ່ນຕອງ') : place ? L('ແຟ້ມນີ້ຍັງຫວ່າງ') : L('ຍັງບໍ່ມີເອກະສານ · ກົດ “ສ້າງເອກະສານໃໝ່” ເພື່ອເລີ່ມ')}</div>
       ) : view === 'list' ? (
         <div className="rgtcard">
           <table className="rgtbl">
@@ -203,7 +270,7 @@ export function MyDocuments({
             </thead>
             <tbody>
               {shown.map((d) => (
-                <tr key={d.id} className="go" tabIndex={0} onClick={() => openDoc(d)} onKeyDown={(e) => e.key === 'Enter' && openDoc(d)}>
+                <tr key={d.id} className={'go' + (dragged?.id === d.id ? ' dragged' : '')} {...drag(d)} tabIndex={0} onClick={() => openDoc(d)} onKeyDown={(e) => e.key === 'Enter' && openDoc(d)}>
                   <td>
                     <b>
                       {d.is_urgent && '⚡ '}
@@ -228,7 +295,8 @@ export function MyDocuments({
             const approved = d.status === 'approved';
             return (
               <div
-                className={'dcard' + (approved ? ' dapr' : '')}
+                className={'dcard' + (approved ? ' dapr' : '') + (dragged?.id === d.id ? ' dragged' : '')}
+                {...drag(d)}
                 key={d.id}
                 role="button"
                 tabIndex={0}
@@ -293,6 +361,18 @@ export function MyDocuments({
                       📄
                     </span>
                     <span>{nm(d.document_type)}</span>
+                    <button
+                      type="button"
+                      className="dmove"
+                      title={L('ຍ້າຍແຟ້ມ')}
+                      aria-label={L('ຍ້າຍແຟ້ມ')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMoving(d);
+                      }}
+                    >
+                      📁
+                    </button>
                     <span className="ddt" title={fmtDate(d.updated_at)}>
                       {shortDate(d.updated_at)}
                     </span>
@@ -302,6 +382,18 @@ export function MyDocuments({
             );
           })}
         </div>
+      )}
+
+      {moving && (
+        <MoveDialog
+          doc={moving}
+          toast={toast}
+          onClose={() => setMoving(null)}
+          onMoved={() => {
+            setMoving(null);
+            setTick((t) => t + 1);
+          }}
+        />
       )}
 
       {open && (

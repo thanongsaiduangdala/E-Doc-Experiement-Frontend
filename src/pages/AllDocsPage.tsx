@@ -53,7 +53,7 @@ export function AllDocsPage({ reloadKey, onOpen, toast }: { reloadKey: number; o
         resultLabel={L('ສະແດງ {0} ເອກະສານ', data?.total ?? 0)}
         sections={[{ key: 'st', label: L('ສະຖານະ'), options: STATUSES.map(([value, label]) => ({ value, label })) }]}
       />
-      {data ? <DocTable rows={data.rows} onOpen={onOpen} empty={q || status ? L('ບໍ່ພົບເອກະສານ') : L('ຍັງບໍ່ມີເອກະສານທີ່ກ່ຽວຂ້ອງກັບທ່ານ')} /> : <div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div>}
+      {data ? <DocTable amounts rows={data.rows} onOpen={onOpen} empty={q || status ? L('ບໍ່ພົບເອກະສານ') : L('ຍັງບໍ່ມີເອກະສານທີ່ກ່ຽວຂ້ອງກັບທ່ານ')} /> : <div className="dempty">{L('ກຳລັງໂຫຼດ…')}</div>}
       {pages > 1 && (
         <div className="pager">
           <button className="btn sm sec" disabled={page <= 1} onClick={() => setPage(page - 1)}>

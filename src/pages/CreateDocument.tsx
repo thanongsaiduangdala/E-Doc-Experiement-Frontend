@@ -3,6 +3,7 @@ import { api, ApiError } from '../api';
 import { A4Page, ScaledA4, type PageValues } from '../components/A4Page';
 import { DEFAULT_LAYOUT, EditorRibbon, Ruler, ZoomBar } from '../components/EditorRibbon';
 import { RouteEditor, RouteView } from '../components/RouteEditor';
+import { ReferenceEditor } from '../components/DocPicker';
 import { isOpenClass, ShareDialog, ShareEditor } from '../components/ShareEditor';
 import type { CreateOptions, DocumentView, Draft, Folder, Preview, Secrecy } from '../types';
 import { L, nm, skippedText } from '../i18n';
@@ -15,7 +16,7 @@ const textToHtml = (t: string) => (t ? t.split('\n').map((l) => (l.trim() ? `<p>
 
 type Errors = Partial<Record<'title' | 'route' | 'code' | 'unit', string>>;
 
-function initialDraft(o: CreateOptions, doc?: DocumentView): Draft {
+function initialDraft(o: CreateOptions, doc?: DocumentView, folder?: number | null): Draft {
   if (doc) {
     return {
       id: doc.id,
@@ -31,6 +32,7 @@ function initialDraft(o: CreateOptions, doc?: DocumentView): Draft {
       content: doc.current_version?.content ?? '',
       route: (doc.route ?? []).map((s) => s.seats.map((x) => x.position_id)),
       shares: doc.shares ?? [],
+      references: doc.references ?? [],
       layout: (doc.form_data?.layout as Draft['layout']) ?? DEFAULT_LAYOUT,
     };
   }
@@ -45,10 +47,11 @@ function initialDraft(o: CreateOptions, doc?: DocumentView): Draft {
     access_code: '',
     doc_level: 4,
     is_urgent: false,
-    folder_id: null,
+    folder_id: folder ?? null,
     content: '',
     route: [],
     shares: [],
+    references: [],
     layout: DEFAULT_LAYOUT,
   };
 }
@@ -56,15 +59,18 @@ function initialDraft(o: CreateOptions, doc?: DocumentView): Draft {
 export function CreateDocument({
   opts,
   editing,
+  folder,
   onClose,
   toast,
 }: {
   opts: CreateOptions;
   editing?: DocumentView;
+  /** where a new document is kept: the folder it was started from */
+  folder?: number | null;
   onClose: (changed: boolean) => void;
   toast: (msg: string, bad?: boolean) => void;
 }) {
-  const [d, setD] = useState<Draft>(() => initialDraft(opts, editing));
+  const [d, setD] = useState<Draft>(() => initialDraft(opts, editing, folder));
   // editing goes straight to the A4 page; ⚙ ເປີດຟອມ ຂັ້ນ 1 there leads back to the form
   const [step, setStep] = useState(editing ? 2 : 1);
   const [pv, setPv] = useState<Preview | null>(null);
@@ -78,6 +84,18 @@ export function CreateDocument({
   const [newFolder, setNewFolder] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
   const [zoom, setZoom] = useState(100);
+  /** 100% fits the page to the window, at most 1.25 × its real size (prototype) */
+  const canvas = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const measure = () => setFit(Math.min(1.25, (el.clientWidth - 16) / 794));
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, [step]);
   const bodyTouched = useRef(!!editing);
   const tplFor = useRef<number | null>(editing ? editing.document_type!.id : null);
   /** The chain we filled in from the form. Replaced when the form changes, unless the creator edited it */
@@ -410,6 +428,7 @@ export function CreateDocument({
                 </label>
               </div>
               {isOpenClass(d.secrecy) && <div style={{ marginTop: 10 }}>{shareBox}</div>}
+              <ReferenceEditor ids={d.references} selfId={d.id} onChange={(x) => set('references', x)} toast={toast} />
             </details>
           </div>
           <div className="ndmp">
@@ -537,8 +556,8 @@ export function CreateDocument({
         ]}
       />
       <button id="ws-save" hidden onClick={() => save(false)} />
-      <div className="ncanvas">
-        <div className="pagewrap" style={{ zoom: zoom / 100 }}>
+      <div className="ncanvas" ref={canvas}>
+        <div className="pagewrap" style={{ zoom: (fit * zoom) / 100 }}>
           <Ruler />
           <A4Page
             v={{ ...page, title: d.title, watermark: undefined }}
@@ -611,6 +630,12 @@ export function CreateDocument({
                   <th>{L('ແບ່ງປັນໃຫ້')}</th>
                   <td>{d.shares.map((s) => s.display_name || s.full_name).join(', ') || '—'}</td>
                 </tr>
+                {d.references.length > 0 && (
+                  <tr>
+                    <th>{L('ອ້າງອີງເຖິງ')}</th>
+                    <td>{L('{0} ເອກະສານ', d.references.length)}</td>
+                  </tr>
+                )}
                 <tr>
                   <th>{L('ເກັບໃນ')}</th>
                   <td>

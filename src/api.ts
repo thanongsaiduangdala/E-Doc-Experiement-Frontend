@@ -1,4 +1,21 @@
 import type {
+  ArchiveDoc,
+  ArchiveOverview,
+  ArchiveResult,
+  DelegationInput,
+  DelegationOptions,
+  DelegationRow,
+  Letter,
+  LetterDir,
+  LetterInput,
+  LetterMove,
+  LetterOptions,
+  LetterRow,
+  LinkNode,
+  LoginRow,
+  VersionText,
+  Watermark,
+  WatermarkInfo,
   AdminUser,
   Adviser,
   ApprovalView,
@@ -24,7 +41,7 @@ import type {
   Role,
   RoleInput,
   Share,
-  UserInput,
+  UserInput, NoteAnchor,
 } from './types';
 import { L, apiText, localize } from './i18n';
 
@@ -60,11 +77,12 @@ export const auth = {
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<{ data: T; message: string }> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const form = body instanceof FormData; // files: the browser writes the content type
+  if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
   if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
   let res: Response;
   try {
-    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
   } catch {
     throw new ApiError(L('ເຊື່ອມຕໍ່ API ບໍ່ໄດ້ · cannot reach the API. Is edoc-api running?'), 0);
   }
@@ -104,6 +122,7 @@ function payload(d: Draft) {
     form_data: { layout: d.layout },
     route: d.route.filter((s) => s.length).map((position_ids) => ({ position_ids })),
     shares: sharesOf(d.shares),
+    references: d.references,
   };
 }
 
@@ -131,14 +150,81 @@ export const api = {
   submit: (id: number) => call<DocumentView>('POST', `/documents/${id}/submit`, {}),
   setShares: (id: number, shares: Share[]) => call<DocumentView>('PUT', `/documents/${id}/shares`, { shares: sharesOf(shares) }),
   cancel: (id: number) => call<{ id: number; status: string }>('DELETE', `/documents/${id}`),
-  mine: (q: { status?: string; search?: string } = {}) => {
+  /** folder 0 = ທົ່ວໄປ (not in a folder) */
+  mine: (q: { status?: string; search?: string; folder?: number } = {}) => {
     const p = new URLSearchParams({ limit: '100', sort: 'desc' });
     if (q.status) p.set('status', q.status);
     if (q.search) p.set('search', q.search);
+    if (q.folder !== undefined) p.set('folder_id', String(q.folder));
     return call<Paginated<DocumentView>>('GET', `/documents?${p}`);
   },
   one: (id: number) => call<DocumentView>('GET', `/documents/${id}`),
   createFolder: (name_lo: string) => call<Folder>('POST', '/folders', { name_lo }),
+
+  documentTypes: () => call<{ id: number; name_lo: string; name_en: string | null }[]>('GET', '/document-types'),
+  folders: () => call<Folder[]>('GET', '/folders'),
+  renameFolder: (id: number, name_lo: string) => call<Folder>('PATCH', `/folders/${id}`, { name_lo }),
+  deleteFolder: (id: number) => call<unknown>('DELETE', `/folders/${id}`),
+  moveDocument: (id: number, folder_id: number | null) => call<unknown>('PUT', `/documents/${id}/folder`, { folder_id }),
+  links: (id: number) => call<{ out: LinkNode[]; in: LinkNode[] }>('GET', `/documents/${id}/links`),
+  versions: (id: number, access_code?: string) => call<{ locked: boolean; title: string; versions: VersionText[] }>('POST', `/documents/${id}/versions`, { access_code }),
+
+  // ---------- delivery to departments ----------
+  setRecipients: (id: number, org_unit_ids: number[]) => call<unknown>('PUT', `/documents/${id}/recipients`, { org_unit_ids }),
+  sendDocument: (id: number) => call<unknown>('POST', `/documents/${id}/recipients/send`, {}),
+  ackDocument: (id: number, recipientId: number) => call<unknown>('POST', `/documents/${id}/recipients/${recipientId}/ack`, {}),
+
+  // ---------- mail register ----------
+  letters: (q: { direction: LetterDir; search: string; status: string; urgency: string; sort: string; page: number; limit: number }) => {
+    const p = new URLSearchParams({ direction: q.direction, sort: q.sort, page: String(q.page), limit: String(q.limit) });
+    if (q.search) p.set('search', q.search);
+    if (q.status) p.set('status', q.status);
+    if (q.urgency) p.set('urgency', q.urgency);
+    return call<Paginated<LetterRow>>('GET', `/letters?${p}`);
+  },
+  myLetters: () => call<LetterRow[]>('GET', '/letters/mine'),
+  letterOptions: () => call<LetterOptions>('GET', '/letters/options'),
+  letter: (id: number) => call<Letter>('GET', `/letters/${id}`),
+  createLetter: (l: LetterInput) => call<Letter>('POST', '/letters', l),
+  updateLetter: (id: number, l: Partial<LetterInput>) => call<Letter>('PATCH', `/letters/${id}`, l),
+  moveLetter: (id: number, a: LetterMove) => call<Letter>('POST', `/letters/${id}/actions`, a),
+  addLetterFiles: (id: number, files: File[]) => {
+    const form = new FormData();
+    files.forEach((f) => form.append('files', f));
+    return call<Letter>('POST', `/letters/${id}/files`, form);
+  },
+  letterFile: async (id: number, fileId: number): Promise<Blob> => {
+    const res = await fetch(`${BASE}/letters/${id}/files/${fileId}`, { headers: { Authorization: `Bearer ${auth.token}` } }).catch(() => null);
+    if (!res?.ok) throw new ApiError(L('ເປີດໄຟລ໌ບໍ່ໄດ້'), res?.status ?? 0);
+    return res.blob();
+  },
+
+  // ---------- delegation, watermark, sign-in log, password ----------
+  delegations: () => call<DelegationRow[]>('GET', '/delegations'),
+  delegationOptions: () => call<DelegationOptions>('GET', '/delegations/options'),
+  createDelegation: (d: DelegationInput) => call<DelegationRow[]>('POST', '/delegations', d),
+  endDelegation: (id: number) => call<DelegationRow[]>('POST', `/delegations/${id}/end`, {}),
+  watermark: () => call<WatermarkInfo>('GET', '/settings/watermark'),
+  setWatermark: (w: Watermark) => call<WatermarkInfo>('PUT', '/settings/watermark', w),
+  logins: (q: { search: string; result: string; page: number; limit: number }) => {
+    const p = new URLSearchParams({ page: String(q.page), limit: String(q.limit) });
+    if (q.search) p.set('search', q.search);
+    if (q.result) p.set('result', q.result);
+    return call<Paginated<LoginRow> & { everyone: boolean }>('GET', `/audit-logs/logins?${p}`);
+  },
+  changePassword: (current_password: string, new_password: string) =>
+    call<{ accessToken: string }>('POST', '/auth/change-password', { current_password, new_password }),
+
+  // ---------- search and archive ----------
+  archive: () => call<ArchiveOverview>('GET', '/archive'),
+  cabinet: (document_type_id: number, year: number) => call<ArchiveDoc[]>('GET', `/archive/cabinet?document_type_id=${document_type_id}&year=${year}`),
+  searchArchive: (q: { q: string; scope: string; type: string; year: string }) => {
+    const p = new URLSearchParams({ scope: q.scope });
+    if (q.q) p.set('q', q.q);
+    if (q.type) p.set('document_type_id', q.type);
+    if (q.year) p.set('year', q.year);
+    return call<ArchiveResult>('GET', `/archive/search?${p}`);
+  },
 
   // ---------- approvals ----------
   inbox: () => call<Inbox>('GET', '/approvals/inbox'),
@@ -152,13 +238,13 @@ export const api = {
   approval: (id: number) => call<ApprovalView>('GET', `/approvals/${id}`),
   openLocked: (id: number, access_code: string) => call<ApprovalView>('POST', `/approvals/${id}/open`, { access_code }),
   approvalPeople: (id: number) => call<{ seats: Candidate[]; advisers: Adviser[] }>('GET', `/approvals/${id}/people`),
-  decide: (id: number, d: { action: Decision; version_id: number; comment?: string; access_code?: string }) =>
+  decide: (id: number, d: { action: Decision; version_id: number; comment?: string; comment_ids?: number[]; access_code?: string }) =>
     call<ApprovalView>('POST', `/approvals/${id}/decision`, d),
   reassign: (id: number, position_id: number, comment: string) => call<unknown>('POST', `/approvals/${id}/reassign`, { position_id, comment }),
   askOpinion: (id: number, user_ids: number[], question: string) =>
     call<unknown>('POST', `/approvals/${id}/opinions`, { user_ids, question: question || undefined }),
   answerOpinion: (id: number, text: string) => call<unknown>('POST', `/approvals/${id}/opinions/answer`, { text }),
-  comment: (id: number, text: string) => call<unknown>('POST', `/approvals/${id}/comments`, { text }),
+  comment: (id: number, text: string, on?: { quote: string; anchors: NoteAnchor[] }) => call<{ id: number; comment_id: number }>('POST', `/approvals/${id}/comments`, { text, ...on }),
   dashboard: () => call<DashboardData>('GET', '/dashboard'),
 
   // ---------- forms (ແບບຟອມ) and their default approval chain (ສາຍອະນຸມັດ) ----------

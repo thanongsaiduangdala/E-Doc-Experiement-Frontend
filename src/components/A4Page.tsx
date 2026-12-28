@@ -36,15 +36,8 @@ function LetterheadLines() {
           <stop offset=".55" stopColor="#d9a520" />
           <stop offset="1" stopColor="#f3c93f" />
         </linearGradient>
-        <linearGradient id={id + 't'} x1="0" x2="1">
-          <stop offset="0" stopColor="#22b39b" />
-          <stop offset=".5" stopColor="#17897a" />
-          <stop offset="1" stopColor="#0d5a49" />
-        </linearGradient>
       </defs>
       <path d="M0 160 H172 L236 96 H794" fill="none" stroke="#1fa58f" strokeWidth="7" />
-      {/* a rectangle, not a flat stroked line: a gradient needs a box with some height */}
-      <rect x="236" y="91.5" width="558" height="9" fill={`url(#${id}t)`} />
       <path d="M186 160 L262 85.5 H794" fill="none" stroke={`url(#${id}g)`} strokeWidth="7.5" />
     </svg>
   );
@@ -93,6 +86,25 @@ function SignBlock({ title, name, signed, row, col }: Signer & { row: number; co
 }
 
 /**
+ * Where each signature goes in the 3 columns (prototype v115): the last row is the stamp and the last two signers,
+ * the earlier signers fill the rows above it, three in a row and pushed to the right.
+ */
+function signCells(n: number) {
+  const last = Math.min(2, n);
+  const top = n - last;
+  const rows = Math.ceil(top / 3);
+  const inTopLast = top - 3 * Math.max(0, rows - 1);
+  return {
+    stamp: { gridRow: rows + 1, gridColumn: 3 - last },
+    of(i: number) {
+      if (i >= top) return { row: rows + 1, col: 4 - last + (i - top) };
+      const r = Math.floor(i / 3);
+      return { row: r + 1, col: r === rows - 1 ? 4 - inTopLast + (i % 3) : (i % 3) + 1 };
+    },
+  };
+}
+
+/**
  * The prototype's "ຟອມທາງການ APB" layout (LAY_PRESETS.official): logo + bank name on the left,
  * country name and motto centred, number and date on the right, title, body, stamp and signatures, gold and green footer.
  */
@@ -109,8 +121,12 @@ export function A4Page({
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
-  const signers = v.signers ?? [];
+  // the author signs first, then the approvers
+  const signers: Signer[] = [{ title: v.position, name: v.userName }, ...(v.signers ?? [])];
+  const at = signCells(signers.length);
   const clean = useMemo(() => sanitize(v.bodyHtml), [v.bodyHtml]);
+  // the same object each time: with a new one React writes the text again and a selection in it is lost
+  const html = useMemo(() => ({ __html: clean }), [clean]);
 
   // In live mode the DOM owns the text (so the caret does not jump); only fill it once.
   useEffect(() => {
@@ -124,7 +140,7 @@ export function A4Page({
 
   return (
     <div
-      className={'a4' + (live ? ' flow' : '')}
+      className={'a4' + (live ? ' a4live' : '')}
       translate="no"
       style={v.layout ? { fontFamily: LAY_FONT[v.layout.font] ?? undefined, lineHeight: v.layout.lh } : undefined}
     >
@@ -174,18 +190,15 @@ export function A4Page({
             onInput={(e) => onBody?.((e.target as HTMLDivElement).innerHTML)}
           />
         ) : (
-          <div className="afb" dangerouslySetInnerHTML={{ __html: clean }} />
+          <div className="afb" dangerouslySetInnerHTML={html} />
         )}
         <div className="afsg">
-          <SignBlock title={v.position} name={v.userName} row={1} col={3} />
-          <div className="stamp">ຕາປະທັບ / QR</div>
+          {/* outside the editor its place stays empty, like the prototype */}
+          <div className="stamp" style={at.stamp}>
+            {live && <span title={L('ຕາປະທັບຈະໃສ່ຫຼັງຈາກອະນຸມັດແລ້ວ')}>ຕາປະທັບ</span>}
+          </div>
           {signers.map((x, i) => (
-            <SignBlock
-              key={i}
-              {...x}
-              row={2 + Math.floor(i / 2)}
-              col={i === signers.length - 1 && i % 2 === 0 ? 3 : 2 + (i % 2)}
-            />
+            <SignBlock key={i} {...x} {...at.of(i)} />
           ))}
         </div>
       </div>
@@ -197,14 +210,17 @@ export function A4Page({
           ສາຍດ່ວນ: 1989, ໂທລະສັບ: (+85621) 713060, E-mail: info@apb.com.la, Website: www.apb.com.la
         </div>
         <b>ອຸ່ນໃຈ ກ້າວໄກ ໄປຄຽງຄູ່ທ່ານ</b>
+        <div className="pgno">ໜ້າ 1 / 1</div>
       </div>
       {v.watermark && <div className="wm">{v.watermark}</div>}
     </div>
   );
 }
 
-/** A read-only A4 scaled to the width of its box (prototype: .dthumb / #pv-slot) */
-export function ScaledA4({ v, maxHeight }: { v: PageValues; maxHeight?: number }) {
+/** A read-only A4 scaled to the width of its box (prototype: .dthumb / #pv-slot). `whole` shows all of a long document, not only one page of it. */
+export function ScaledA4({ v, maxHeight, whole }: { v: PageValues; maxHeight?: number; whole?: boolean }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [tall, setTall] = useState(1123);
   const box = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(300);
   useLayoutEffect(() => {
@@ -213,13 +229,20 @@ export function ScaledA4({ v, maxHeight }: { v: PageValues; maxHeight?: number }
     const ro = new ResizeObserver(() => setW(el.clientWidth));
     ro.observe(el);
     setW(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
+    const sheet = whole ? (inner.current?.firstElementChild as HTMLElement | null) : null;
+    const grow = new ResizeObserver(() => sheet && setTall(sheet.offsetHeight));
+    if (sheet) grow.observe(sheet);
+    return () => {
+      ro.disconnect();
+      grow.disconnect();
+    };
+  }, [whole]);
   const k = w / 794;
-  const h = maxHeight ? Math.min(1123 * k, maxHeight) : 1123 * k;
+  const full = (whole ? Math.max(1123, tall) : 1123) * k;
+  const h = maxHeight ? Math.min(full, maxHeight) : full;
   return (
     <div ref={box} className="a4wrap" style={{ width: '100%', height: h, overflow: 'hidden' }}>
-      <div style={{ transform: `scale(${k})`, transformOrigin: 'top left', position: 'absolute', inset: 0 }}>
+      <div ref={inner} style={{ transform: `scale(${k})`, transformOrigin: 'top left', position: 'absolute', inset: 0 }}>
         <A4Page v={v} />
       </div>
     </div>

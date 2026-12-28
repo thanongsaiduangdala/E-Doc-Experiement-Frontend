@@ -28,10 +28,12 @@ export const EVENTS: Record<EventKind, [label: string, tone: string]> = {
   opinion_ask: [L('ຂໍຄວາມເຫັນຈາກ¦ev'), 'sent'],
   opinion: [L('ໃຫ້ຄວາມເຫັນ¦ev'), 'ok'],
   share: [L('ແບ່ງປັນ¦ev'), 'sent'],
+  send: [L('ກອງເລຂາສົ່ງໄປ¦ev'), 'sent'],
+  ack: [L('ຮັບຊາບ¦ev'), 'ok'],
 };
 
 /** One look for every list of documents (prototype .rgtbl) */
-export function DocTable({ rows, onOpen, empty }: { rows: DocRow[]; onOpen: (id: number) => void; empty: string }) {
+export function DocTable({ rows, onOpen, empty, amounts }: { rows: DocRow[]; onOpen: (id: number) => void; empty: string; /** show the ງົບ column */ amounts?: boolean }) {
   if (!rows.length) return <div className="dempty">{empty}</div>;
   return (
     <div className="rgtcard">
@@ -41,6 +43,7 @@ export function DocTable({ rows, onOpen, empty }: { rows: DocRow[]; onOpen: (id:
             <th>{L('ເລກທີ')}</th>
             <th>{L('ຫົວເລື່ອງ')}</th>
             <th>{L('ປະເພດ')}</th>
+            {amounts && <th className="num">{L('ງົບ')}</th>}
             <th>{L('ສະຖານະ')}</th>
             <th>{L('ຢູ່ກັບ')}</th>
             <th>{L('ຄ້າງ')}</th>
@@ -63,6 +66,7 @@ export function DocTable({ rows, onOpen, empty }: { rows: DocRow[]; onOpen: (id:
                 </small>
               </td>
               <td>{r.document_type}</td>
+              {amounts && <td className="num">{r.amount === null ? '—' : `${r.amount.toLocaleString('en-US')} ${r.currency}`}</td>}
               <td>
                 <span className={'pill dot ' + (STATUS_PILL[r.status] ?? 'gray')}>{r.status_label}</span>
               </td>

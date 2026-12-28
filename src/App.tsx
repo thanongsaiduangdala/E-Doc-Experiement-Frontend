@@ -11,11 +11,22 @@ import { InboxPage } from './pages/InboxPage';
 import { FormsPage } from './pages/FormsPage';
 import { RolesPage } from './pages/RolesPage';
 import { UsersPage } from './pages/UsersPage';
+import { ArchivePage } from './pages/ArchivePage';
+import { AuthPage } from './pages/AuthPage';
+import { DelegationPage } from './pages/DelegationPage';
+import { LettersPage } from './pages/LettersPage';
+import { LetterPage } from './pages/LetterPage';
+import { LinksPage } from './pages/LinksPage';
+import { LoginLogPage } from './pages/LoginLogPage';
+import { VersionsPage } from './pages/VersionsPage';
+import { WatermarkPage } from './pages/WatermarkPage';
 import type { Counts, CreateOptions, DocumentView, Me } from './types';
 import { L, lang, switchLang } from './i18n';
 
-type View = 'dash' | 'docs' | 'inbox' | 'all' | 'forms' | 'roles' | 'users';
-const VIEWS: View[] = ['dash', 'docs', 'inbox', 'all', 'forms', 'roles', 'users'];
+const VIEWS = ['dash', 'files', 'docs', 'reg', 'link', 'ver', 'inbox', 'all', 'forms', 'auth', 'roles', 'users', 'deleg', 'wm', 'login', 'search'] as const;
+type View = (typeof VIEWS)[number];
+/** here the number in the address is not a document in its approval page: a letter, or the chosen document */
+const OWN_ID: View[] = ['reg', 'link', 'ver'];
 
 /** The page lives in the address (#inbox, #inbox/12), so Back, Refresh and links work */
 function readHash(): { view: View; doc: number | null } {
@@ -110,7 +121,10 @@ export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [{ view, doc }, setPlace] = useState(readHash);
   const [counts, setCounts] = useState<Counts | null>(null);
-  const [wizard, setWizard] = useState<{ editing?: DocumentView } | null>(null);
+  const [wizard, setWizard] = useState<{ editing?: DocumentView; folder?: number | null } | null>(null);
+  /** ＋ › ລົງທະບຽນໃໝ່ on the folder page opens the register form right away */
+  const [newLetter, setNewLetter] = useState(false);
+  const [mayRegister, setMayRegister] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [toastMsg, setToastMsg] = useState<{ m: string; bad?: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -140,6 +154,15 @@ export default function App() {
       .then(({ data }) => setMe(data))
       .catch((e: ApiError) => e.status === 401 && setSignedIn(false));
   }, [signedIn, reloadKey]);
+
+  useEffect(() => {
+    setMayRegister(false);
+    if (!signedIn) return;
+    api
+      .letterOptions()
+      .then(({ data }) => setMayRegister(data.can_register))
+      .catch(() => undefined); // the ＋ menu then goes without it
+  }, [signedIn]);
 
   useEffect(() => {
     const f = () => setPlace(readHash());
@@ -172,9 +195,13 @@ export default function App() {
   const changed = () => setReloadKey((k) => k + 1);
   const admin = ([['roles', L('ບົດບາດ ແລະ ສິດ'), 'roles:read'], ['users', L('ຜູ້ໃຊ້ ແລະ ບົດບາດ'), 'users:read']] as const).filter((x) => can(x[2]));
   const showForms = can('forms:read');
-  const page: View = ((view === 'roles' || view === 'users') && !admin.some((x) => x[0] === view)) || (view === 'forms' && !showForms) ? 'docs' : view;
+  const page: View =
+    ((view === 'roles' || view === 'users') && !admin.some((x) => x[0] === view)) || (view === 'forms' && !showForms) || (view === 'wm' && !can('system:read')) ? 'docs' : view;
+  const own = OWN_ID.includes(page);
+  const approval = doc && !own ? doc : null;
+  const gallery = page === 'docs' || page === 'files';
   const todo = counts?.total ?? 0;
-  const openDoc = (id: number) => go(page, id);
+  const openDoc = (id: number) => go(own ? 'all' : page, id);
   async function editById(id: number) {
     try {
       setWizard({ editing: (await api.one(id)).data });
@@ -214,37 +241,47 @@ export default function App() {
   );
   return (
     <div className="app">
-      <Rail page={page} todo={todo} can={can} go={(v) => go(v as View)} mini={mini} setMini={setMini} onLogout={logout} />
+      <Rail page={page} todo={todo} can={can} go={(v) => go(v as View)} mini={mini} setMini={setMini} onLogout={logout} person={{ name, seat: seat?.title ?? L('ບໍ່ມີຕຳແໜ່ງ') }} />
       <div className="main">
         {/* on my documents it sits in the toolbar's line; elsewhere at the right of the heading */}
-        {(doc || page !== 'docs') && account}
-        {optsErr && page === 'docs' && (
+        {(approval || !gallery) && account}
+        {optsErr && gallery && (
           <div className="page" style={{ paddingBottom: 0 }}>
             <div className="note bad">{optsErr}</div>
           </div>
         )}
-        {doc && me && (
-          <ApprovalPage key={doc} id={doc} people={opts?.share_candidates ?? []} meId={me.id} onBack={() => go(page)} onChanged={changed} onEdit={editById} toast={toast} />
+        {approval && me && (
+          <ApprovalPage key={approval} id={approval} people={opts?.share_candidates ?? []} units={opts?.org_units ?? []} meId={me.id} viewer={name} onShow={go} onBack={() => go(page)} onChanged={changed} onEdit={editById} toast={toast} />
         )}
-        {!doc && page === 'dash' && <DashboardPage reloadKey={reloadKey} onOpen={openDoc} onInbox={() => go('inbox')} toast={toast} />}
-        {!doc && page === 'inbox' && <InboxPage reloadKey={reloadKey} onOpen={openDoc} toast={toast} />}
+        {!doc && page === 'dash' && <DashboardPage opts={opts} reloadKey={reloadKey} onOpen={openDoc} onEdit={editById} onInbox={() => go('inbox')} toast={toast} />}
+        {!doc && page === 'inbox' && <InboxPage reloadKey={reloadKey} onOpen={openDoc} onLetter={(id) => go('reg', id)} toast={toast} />}
         {!doc && page === 'all' && <AllDocsPage reloadKey={reloadKey} onOpen={openDoc} toast={toast} />}
         {page === 'forms' && <FormsPage can={can} toast={toast} onChanged={changed} />}
         {page === 'roles' && <RolesPage can={can} toast={toast} onChanged={changed} />}
         {page === 'users' && me && <UsersPage meId={me.id} can={can} toast={toast} onChanged={changed} />}
-        {!doc && page === 'docs' && <MyDocuments account={account} opts={opts} reloadKey={reloadKey} onNew={() => setWizard({})} onEdit={(d) => setWizard({ editing: d })} onOpen={openDoc} toast={toast} />}
+        {page === 'reg' && !doc && me && <LettersPage startNew={newLetter} onStarted={() => setNewLetter(false)} meId={me.id} onOpen={(id) => go('reg', id)} toast={toast} />}
+        {page === 'reg' && doc && me && <LetterPage key={doc} id={doc} onBack={() => go('reg')} onOpen={(id) => go('reg', id)} onChanged={changed} toast={toast} />}
+        {page === 'link' && <LinksPage id={doc} viewer={name} onPick={(id) => go('link', id)} onOpen={openDoc} toast={toast} />}
+        {page === 'ver' && <VersionsPage id={doc} onPick={(id) => go('ver', id)} toast={toast} />}
+        {page === 'auth' && me && <AuthPage me={me} toast={toast} />}
+        {page === 'deleg' && <DelegationPage toast={toast} onChanged={changed} />}
+        {page === 'wm' && me && <WatermarkPage name={name} can={can} toast={toast} />}
+        {page === 'login' && <LoginLogPage toast={toast} />}
+        {!doc && page === 'search' && <ArchivePage onOpen={openDoc} onLetter={(id) => go('reg', id)} toast={toast} />}
+        {!doc && gallery && <MyDocuments key={page} plus={page === 'files'} account={account} opts={opts} reloadKey={reloadKey} onNew={(folder) => setWizard({ folder })} onNewLetter={mayRegister ? () => (setNewLetter(true), go('reg')) : undefined} onFolders={changed} onEdit={(d) => setWizard({ editing: d })} onOpen={openDoc} toast={toast} />}
       </div>
       {wizard && opts && (
         <CreateDocument
           key={wizard.editing?.id ?? 'new'}
           opts={opts}
           editing={wizard.editing}
+          folder={wizard.folder}
           toast={toast}
           onClose={(saved) => {
             setWizard(null);
             if (saved) {
               changed();
-              if (doc) go(page); // a returned document was edited from its approval page
+              if (approval) go(page); // a returned document was edited from its approval page
             }
           }}
         />

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { EVENTS, fmt } from '../components/DocTable';
-import type { DashboardData } from '../types';
+import { FollowCards } from '../components/FollowCards';
+import type { CreateOptions, DashboardData } from '../types';
 import { L, nm } from '../i18n';
 
 const AGES = [L('0–3 ວັນ'), L('4–7 ວັນ'), L('8–14 ວັນ'), L('15+ ວັນ')];
@@ -85,18 +86,25 @@ function Donut({ pending, approved }: { pending: number; approved: number }) {
 
 /** Dashboard (prototype views[8]): own work for everyone, unit figures for heads and the board */
 export function DashboardPage({
+  opts,
   reloadKey,
   onOpen,
+  onEdit,
   onInbox,
   toast,
 }: {
+  opts: CreateOptions | null;
   reloadKey: number;
   onOpen: (id: number) => void;
+  /** opens a draft in the editor */
+  onEdit: (id: number) => void;
   onInbox: () => void;
   toast: (m: string, bad?: boolean) => void;
 }) {
   const [d, setD] = useState<DashboardData | null>(null);
   const [unit, setUnit] = useState('');
+  /** ເບິ່ງເພີ່ມ: the latest activity as a list */
+  const [more, setMore] = useState(false);
   useEffect(() => {
     let alive = true;
     api
@@ -186,9 +194,16 @@ export function DashboardPage({
       )}
       <div className="dghead" style={{ marginTop: 22 }}>
         <h2>{L('ຕິດຕາມເອກະສານ')}</h2>
+        <span className="sp" />
+        {d.recent.length > 0 && (
+          <button type="button" className="fumore" aria-expanded={more} onClick={() => setMore(!more)}>
+            {more ? L('ເບິ່ງໜ້ອຍລົງ') : L('ເບິ່ງເພີ່ມ')} <span aria-hidden="true">{more ? '▾' : '▸'}</span>
+          </button>
+        )}
       </div>
-      {d.recent.length ? (
-        <div className="dbcard recent">
+      {d.follow?.length ? <FollowCards cards={d.follow} opts={opts} onOpen={onOpen} onEdit={onEdit} /> : <div className="dempty">{L('📭 ຍັງບໍ່ມີເອກະສານທີ່ກ່ຽວຂ້ອງກັບທ່ານ')}</div>}
+      {more && (
+        <div className="dbcard recent" style={{ marginTop: 14 }}>
           {d.recent.map((e) => (
             <button type="button" key={e.id} onClick={() => onOpen(e.document_id)}>
               <i className={'edot ' + EVENTS[e.kind][1]} />
@@ -203,8 +218,6 @@ export function DashboardPage({
             </button>
           ))}
         </div>
-      ) : (
-        <div className="dempty">{L('ຍັງບໍ່ມີຄວາມເຄື່ອນໄຫວ')}</div>
       )}
     </div>
   );
