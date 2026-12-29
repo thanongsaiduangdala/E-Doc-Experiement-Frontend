@@ -10,13 +10,16 @@ const initials = (name: string) => {
 };
 
 /** The open side menu: brand and close circle, a panel with the menu's list, the person and sign out (the movement is in railMorph.ts) */
-export function RailWide({ children, person, from, onClose, onLogout }: {
+export function RailWide({ children, person, from, folding, onClose, onFolded, onLogout }: {
   /** the list, the same one the collapsed menu shows */
   children: ReactNode;
   person: { name: string; seat: string };
   /** the collapsed pill it opens from and closes to; without one it is simply there */
   from: RefObject<PillBox | null>;
+  /** the page folds the menu: it closes by itself, then calls onFolded */
+  folding: boolean;
   onClose: () => void;
+  onFolded: () => void;
   onLogout: () => void;
 }) {
   const top = useRef<HTMLDivElement>(null);
@@ -30,8 +33,19 @@ export function RailWide({ children, person, from, onClose, onLogout }: {
   }, [from]);
   const close = () => {
     if (still()) onClose();
-    else morph.current!.close((from.current ??= { height: 274 }), onClose);
+    else morph.current!.close((from.current ??= { height: 326 }), onClose);
   };
+
+  const was = useRef(folding);
+  useLayoutEffect(() => {
+    if (was.current === folding) return;
+    was.current = folding;
+    if (!folding) return morph.current!.reopen(); // left the document again before the menu was closed
+    if (still()) return onFolded();
+    // another page has come: what was measured on the earlier one no longer counts
+    from.current = { height: from.current?.height ?? 326 };
+    morph.current!.close(from.current, onFolded, false);
+  }, [folding]);
 
   return (
     <>

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api';
 import { Fab, hasWords, Modal, PermChips, SearchBar, type FilterValue } from '../components/AdminUi';
 import type { AdminUser, OrgUnitRow, PositionRow, Role } from '../types';
-import { L, nm } from '../i18n';
+import { L, nm, allNames, inLao } from '../i18n';
+
+/** the same rule as the API: a Lao name has Lao letters, an English one has none */
+const LAO = /[\u0E80-\u0EFF]/;
+const LATIN = /^[^\u0E80-\u0EFF]*[A-Za-z][^\u0E80-\u0EFF]*$/;
 
 type Toast = (m: string, bad?: boolean) => void;
 type Can = (p: string) => boolean;
@@ -57,7 +61,7 @@ export function UsersPage({ meId, can, toast, onChanged }: { meId: number; can: 
     ['dept', 'role', 'st'].every((k) => k === skip || !filter[k]?.length || vals(u)[k].some((v) => filter[k].includes(v)));
   const found = (users ?? []).filter((u) =>
     hasWords(
-      [u.full_name, u.display_name, u.employee_code, u.email, u.phone, ...u.positions.flatMap((p) => [p.title, p.org_unit?.name_lo, p.org_unit?.name_en])].join(' '),
+      [allNames(u, 'full_name', 'display_name'), u.employee_code, u.email, u.phone, ...u.positions.flatMap((p) => [allNames(p, 'title'), p.org_unit?.name_lo, p.org_unit?.name_en])].join(' '),
       q,
     ),
   );
@@ -209,8 +213,10 @@ function UserModal({
   const ed = can(user ? 'users:update' : 'users:create');
   const edRole = can('roles:update') && roles.length > 0;
   const [f, setF] = useState({
-    full_name: user?.full_name ?? '',
-    display_name: user?.display_name ?? '',
+    full_name: user ? inLao(user, 'full_name') : '',
+    full_name_en: user?.full_name_en ?? '',
+    display_name: (user && inLao(user, 'display_name')) ?? '',
+    display_name_en: user?.display_name_en ?? '',
     email: user?.email ?? '',
     phone: user?.phone ?? '',
     employee_code: user?.employee_code ?? '',
@@ -220,7 +226,7 @@ function UserModal({
   const [gone, setGone] = useState<number[]>([]);
   const [unit, setUnit] = useState<number | null>(null);
   const [seat, setSeat] = useState<number | 'new' | null>(null);
-  const [ns, setNs] = useState({ title: '', code: '', level: 4 });
+  const [ns, setNs] = useState({ title: '', title_en: '', code: '', level: 4 });
   const [err, setErr] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -236,23 +242,25 @@ function UserModal({
     setSeat(null);
   }
   function pickSeat(v: string) {
-    fixed('seat', 'title', 'code');
+    fixed('seat', 'title', 'title_en', 'code');
     if (v !== 'new') return setSeat(v ? Number(v) : null);
     const base = units.find((u) => u.id === unit)?.code ?? 'POS';
     let n = 1;
     while (seats.some((s) => s.code === `${base}-${n}`)) n++;
-    setNs({ title: '', code: `${base}-${n}`, level: 4 });
+    setNs({ title: '', title_en: '', code: `${base}-${n}`, level: 4 });
     setSeat('new');
   }
 
   function validate() {
     const e: Record<string, string> = {};
-    if (!f.full_name.trim()) e.full_name = L('ໃສ່ຊື່ເຕັມ');
+    if (!LAO.test(f.full_name)) e.full_name = L('ໃສ່ຊື່ເຕັມເປັນພາສາລາວ');
+    if (!LATIN.test(f.full_name_en)) e.full_name_en = L('ໃສ່ຊື່ເຕັມເປັນພາສາອັງກິດ');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()) && (!user || user.email || f.email.trim())) e.email = L('ອີເມວບໍ່ຖືກຕ້ອງ');
     if (password && !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/.test(password)) e.password = L('8 ຕົວຂຶ້ນໄປ · ມີ A-Z, a-z ແລະ ຕົວເລກ');
     if (unit && !seat) e.seat = L('ເລືອກຕຳແໜ່ງ');
     if (seat === 'new') {
-      if (!ns.title.trim()) e.title = L('ໃສ່ຊື່ຕຳແໜ່ງ');
+      if (!LAO.test(ns.title)) e.title = L('ໃສ່ຊື່ຕຳແໜ່ງເປັນພາສາລາວ');
+      if (!LATIN.test(ns.title_en)) e.title_en = L('ໃສ່ຊື່ຕຳແໜ່ງເປັນພາສາອັງກິດ');
       if (!/^[A-Z0-9][A-Z0-9_-]*$/.test(ns.code)) e.code = L('ໃຊ້ A-Z, 0-9, - ຫຼື _');
       else if (seats.some((s) => s.code === ns.code)) e.code = L('ມີລະຫັດນີ້ແລ້ວ');
     }
@@ -264,7 +272,7 @@ function UserModal({
   /** The seat to give; a new one is created first and kept selected, so trying again does not create it twice */
   async function seatId() {
     if (seat !== 'new') return seat ?? undefined;
-    const { data } = await api.createPosition({ org_unit_id: unit!, code: ns.code, title: ns.title.trim(), level: ns.level });
+    const { data } = await api.createPosition({ org_unit_id: unit!, code: ns.code, title: ns.title.trim(), title_en: ns.title_en.trim(), level: ns.level });
     onSeat(data);
     setSeat(data.id);
     return data.id;
@@ -278,8 +286,10 @@ function UserModal({
       if (!user) {
         const { data } = await api.createUser({
           full_name: f.full_name.trim(),
+          full_name_en: f.full_name_en.trim(),
           email: f.email.trim(),
           display_name: f.display_name.trim() || undefined,
+          display_name_en: f.display_name_en.trim() || undefined,
           phone: f.phone.trim() || undefined,
           employee_code: f.employee_code.trim() || undefined,
           password: password || undefined,
@@ -293,9 +303,11 @@ function UserModal({
       if (ed) {
         await api.updateUser(user.id, {
           full_name: f.full_name.trim(),
+          full_name_en: f.full_name_en.trim(),
           ...(f.email.trim() ? { email: f.email.trim() } : {}),
           // null clears the value: two people with an empty employee code would clash
           display_name: f.display_name.trim() || null,
+          display_name_en: f.display_name_en.trim() || null,
           phone: f.phone.trim() || null,
           employee_code: f.employee_code.trim() || null,
         });
@@ -377,8 +389,12 @@ function UserModal({
       }
     >
       <div className="row">
-        {input('full_name', L('ຊື່ ແລະ ນາມສະກຸນ *'), 150, { autoFocus: !user })}
-        {input('display_name', L('ຊື່ສັ້ນ (ຕົວຢ່າງ: ທ. ສົມຊາຍ)'), 100)}
+        {input('full_name', L('ຊື່ ແລະ ນາມສະກຸນ (ລາວ) *'), 150, { autoFocus: !user, placeholder: 'ສົມຊາຍ ແກ້ວມະນີ' })}
+        {input('full_name_en', L('ຊື່ ແລະ ນາມສະກຸນ (ອັງກິດ) *'), 150, { placeholder: 'Somchai Keomany' })}
+      </div>
+      <div className="row" style={{ marginTop: 10 }}>
+        {input('display_name', L('ຊື່ສັ້ນ (ລາວ)'), 100, { placeholder: 'ທ. ສົມຊາຍ' })}
+        {input('display_name_en', L('ຊື່ສັ້ນ (ອັງກິດ)'), 100, { placeholder: 'Mr. Somchai' })}
       </div>
       <div className="row" style={{ marginTop: 10 }}>
         {input('email', L('ອີເມວ (ໃຊ້ເຂົ້າລະບົບ) *'), 150, { type: 'email', placeholder: 'name@apb.la' })}
@@ -449,9 +465,14 @@ function UserModal({
           {seat === 'new' && (
             <div className="rpadd row" style={{ marginTop: 10 }}>
               <label className={'field' + (err.title ? ' bad' : '')} style={{ flex: '2 1 200px' }}>
-                <span>{L('ຊື່ຕຳແໜ່ງ *')}</span>
-                <input value={ns.title} maxLength={150} autoFocus onChange={(e) => (setNs({ ...ns, title: e.target.value }), fixed('title'))} />
+                <span>{L('ຊື່ຕຳແໜ່ງ (ລາວ) *')}</span>
+                <input value={ns.title} maxLength={150} autoFocus placeholder="ຫົວໜ້າພະແນກໄອທີ" onChange={(e) => (setNs({ ...ns, title: e.target.value }), fixed('title'))} />
                 {err.title && <div className="ndslot">{err.title}</div>}
+              </label>
+              <label className={'field' + (err.title_en ? ' bad' : '')} style={{ flex: '2 1 200px' }}>
+                <span>{L('ຊື່ຕຳແໜ່ງ (ອັງກິດ) *')}</span>
+                <input value={ns.title_en} maxLength={150} placeholder="Head of IT Department" onChange={(e) => (setNs({ ...ns, title_en: e.target.value }), fixed('title_en'))} />
+                {err.title_en && <div className="ndslot">{err.title_en}</div>}
               </label>
               <label className={'field' + (err.code ? ' bad' : '')} style={{ flex: '1 1 100px' }}>
                 <span>{L('ລະຫັດ *')}</span>

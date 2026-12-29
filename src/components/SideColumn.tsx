@@ -15,7 +15,9 @@ export function SideColumn({ children, foot }: { children: ReactNode; foot?: Rea
       const box = column.current!.getBoundingClientRect();
       const top = Math.max(EDGE, box.top);
       // at the end of the page the foot moves up with the column
-      const end = Math.min(innerHeight - EDGE, box.bottom);
+      // never under the button in the corner of the page
+      const fab = document.querySelector('.page > .ndfab')?.getBoundingClientRect();
+      const end = Math.min(fab ? fab.top - 10 : innerHeight - EDGE, box.bottom);
       const taken = bottom.current ? bottom.current.offsetHeight + EDGE : 0;
       column.current!.style.setProperty('--room', `${Math.max(260, end - top - taken)}px`);
     };

@@ -41,7 +41,7 @@ import type {
   Role,
   RoleInput,
   Share,
-  UserInput, NoteAnchor,
+  UserInput, NoteAnchor, DevUser,
 } from './types';
 import { L, apiText, localize } from './i18n';
 
@@ -129,6 +129,9 @@ function payload(d: Draft) {
 export const api = {
   login: (email: string, password: string) =>
     call<{ accessToken: string; user?: { full_name: string } }>('POST', '/auth/login', { email, password }),
+  /** developer login; 404 unless the API runs with DEV_LOGIN=true */
+  devUsers: () => call<DevUser[]>('GET', '/auth/dev/users'),
+  devLogin: (user_id: number) => call<{ accessToken: string }>('POST', '/auth/dev/login', { user_id }),
   me: () => call<Me>('GET', '/auth/me'),
   createOptions: () => call<CreateOptions>('GET', '/documents/new'),
   preview: (q: { document_type_id: number; position_id?: number | null; org_unit_id?: number | null; title?: string }) => {
@@ -241,10 +244,10 @@ export const api = {
   decide: (id: number, d: { action: Decision; version_id: number; comment?: string; comment_ids?: number[]; access_code?: string }) =>
     call<ApprovalView>('POST', `/approvals/${id}/decision`, d),
   reassign: (id: number, position_id: number, comment: string) => call<unknown>('POST', `/approvals/${id}/reassign`, { position_id, comment }),
+  removeAsked: (id: number, userId: number) => call<unknown>('DELETE', `/approvals/${id}/opinions/${userId}`),
   askOpinion: (id: number, user_ids: number[], question: string) =>
     call<unknown>('POST', `/approvals/${id}/opinions`, { user_ids, question: question || undefined }),
-  answerOpinion: (id: number, text: string) => call<unknown>('POST', `/approvals/${id}/opinions/answer`, { text }),
-  comment: (id: number, text: string, on?: { quote: string; anchors: NoteAnchor[] }) => call<{ id: number; comment_id: number }>('POST', `/approvals/${id}/comments`, { text, ...on }),
+  comment: (id: number, text: string, on?: { quote: string; anchors: NoteAnchor[] } | { reply_to: number }) => call<{ id: number; comment_id: number }>('POST', `/approvals/${id}/comments`, { text, ...on }),
   dashboard: () => call<DashboardData>('GET', '/dashboard'),
 
   // ---------- forms (ແບບຟອມ) and their default approval chain (ສາຍອະນຸມັດ) ----------
@@ -257,7 +260,7 @@ export const api = {
   users: () => all<AdminUser>('/users'),
   orgUnits: () => all<OrgUnitRow>('/org-units'),
   positions: () => all<PositionRow>('/positions'),
-  createPosition: (p: { org_unit_id: number; code: string; title: string; level: number }) => call<PositionRow>('POST', '/positions', p),
+  createPosition: (p: { org_unit_id: number; code: string; title: string; title_en: string; level: number }) => call<PositionRow>('POST', '/positions', p),
   createUser: (u: UserInput & { password?: string; role_id?: number; position_id?: number }) =>
     call<AdminUser & { temporary_password?: string }>('POST', '/users', u),
   updateUser: (id: number, u: Partial<UserInput>) => call<AdminUser>('PATCH', `/users/${id}`, u),

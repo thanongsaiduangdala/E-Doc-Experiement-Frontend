@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, auth } from './api';
 import logo from './assets/apb-logo.png';
+import { DevLogin } from './components/DevLogin';
+import { NotificationBell } from './components/NotificationBell';
 import { Rail } from './components/Rail';
 import { CreateDocument } from './pages/CreateDocument';
 import { MyDocuments } from './pages/MyDocuments';
 import { AllDocsPage } from './pages/AllDocsPage';
 import { ApprovalPage } from './pages/ApprovalPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { NoticesPage } from './pages/NoticesPage';
 import { InboxPage } from './pages/InboxPage';
 import { FormsPage } from './pages/FormsPage';
 import { RolesPage } from './pages/RolesPage';
@@ -20,13 +23,14 @@ import { LinksPage } from './pages/LinksPage';
 import { LoginLogPage } from './pages/LoginLogPage';
 import { VersionsPage } from './pages/VersionsPage';
 import { WatermarkPage } from './pages/WatermarkPage';
-import type { Counts, CreateOptions, DocumentView, Me } from './types';
+import type { Counts, CreateOptions, DevUser, DocumentView, Me } from './types';
+import { NOTICES_START, unreadOf } from './notices';
 import { L, lang, switchLang } from './i18n';
 
-const VIEWS = ['dash', 'files', 'docs', 'reg', 'link', 'ver', 'inbox', 'all', 'forms', 'auth', 'roles', 'users', 'deleg', 'wm', 'login', 'search'] as const;
+const VIEWS = ['dash', 'notices', 'files', 'docs', 'reg', 'link', 'ver', 'inbox', 'all', 'forms', 'auth', 'roles', 'users', 'deleg', 'wm', 'login', 'search'] as const;
 type View = (typeof VIEWS)[number];
 /** here the number in the address is not a document in its approval page: a letter, or the chosen document */
-const OWN_ID: View[] = ['reg', 'link', 'ver'];
+const OWN_ID: View[] = ['reg', 'link', 'ver', 'notices'];
 
 /** The page lives in the address (#inbox, #inbox/12), so Back, Refresh and links work */
 function readHash(): { view: View; doc: number | null } {
@@ -36,14 +40,6 @@ function readHash(): { view: View; doc: number | null } {
 const go = (view: View, doc?: number) => {
   location.hash = doc ? `${view}/${doc}` : view;
 };
-
-/** Demo users created by the API seed (SEED_DEMO=true, password DEMO_PASSWORD, default Apb@2026) */
-const DEMO_USERS = [
-  ['nok.v@example.com', 'Nok Vongsa · IT Officer (Maker)'],
-  ['somchai.k@example.com', 'Somchai Keomany · Head of IT (Approver)'],
-  ['khamphou.s@example.com', 'Khamphou Sisouk · CEO (Approver, any department)'],
-  ['admin@apb.la', 'Admin (no seat)'],
-];
 
 /** ລາວ / EN: shows the language you would switch to */
 function LangButton() {
@@ -60,6 +56,15 @@ function Login({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('Apb@2026');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [devUsers, setDevUsers] = useState<DevUser[] | null>(null);
+  const [picking, setPicking] = useState(false);
+  // the API answers 404 unless it runs with DEV_LOGIN=true: then there is no button
+  useEffect(() => {
+    api
+      .devUsers()
+      .then((r) => setDevUsers(r.data))
+      .catch(() => {});
+  }, []);
   async function submit(e?: React.FormEvent) {
     e?.preventDefault();
     setBusy(true);
@@ -99,17 +104,14 @@ function Login({ onDone }: { onDone: () => void }) {
         <button className="btn" style={{ width: '100%', marginTop: 14, padding: '10px' }} disabled={busy}>
           {busy ? L('ກຳລັງເຂົ້າ…') : L('ເຂົ້າສູ່ລະບົບ')}
         </button>
-        <div className="demo muted">
-          {L('ຜູ້ໃຊ້ທົດລອງ (ລະຫັດ Apb@2026):')}
-          {DEMO_USERS.map(([e, label]) => (
-            <button type="button" key={e} onClick={() => setEmail(e)}>
-              <b>{e}</b>
-              <br />
-              {label}
-            </button>
-          ))}
-        </div>
+        {devUsers && (
+          <button type="button" className="btn sec devb" onClick={() => setPicking(true)}>
+            {L('ເຂົ້າລະບົບສຳລັບນັກພັດທະນາ')}
+          </button>
+        )}
       </form>
+      {/* outside the form: Enter in its search box must not sign in */}
+      {picking && devUsers && <DevLogin users={devUsers} onClose={() => setPicking(false)} onDone={onDone} />}
     </div>
   );
 }
@@ -121,6 +123,7 @@ export default function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [{ view, doc }, setPlace] = useState(readHash);
   const [counts, setCounts] = useState<Counts | null>(null);
+  const [notices, setNotices] = useState(NOTICES_START);
   const [wizard, setWizard] = useState<{ editing?: DocumentView; folder?: number | null } | null>(null);
   /** ＋ › ລົງທະບຽນໃໝ່ on the folder page opens the register form right away */
   const [newLetter, setNewLetter] = useState(false);
@@ -128,8 +131,14 @@ export default function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [toastMsg, setToastMsg] = useState<{ m: string; bad?: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [mini, setMini] = useState(() => localStorage.getItem('edoc.rail.mini') === '1');
-  useEffect(() => localStorage.setItem('edoc.rail.mini', mini ? '1' : '0'), [mini]);
+  const [miniChosen, setMiniChosen] = useState(() => localStorage.getItem('edoc.rail.mini') === '1');
+  useEffect(() => localStorage.setItem('edoc.rail.mini', miniChosen ? '1' : '0'), [miniChosen]);
+  // the approval page folds the menu to give the document room; it can be opened there, and the person's own choice returns on leaving
+  const approving = !!doc && !OWN_ID.includes(view);
+  const [railOpenHere, setRailOpenHere] = useState(false);
+  useEffect(() => setRailOpenHere(false), [approving, doc]);
+  const mini = approving ? !railOpenHere : miniChosen;
+  const setMini = (v: boolean) => (approving ? setRailOpenHere(!v) : setMiniChosen(v));
 
   const toast = useCallback((m: string, bad?: boolean) => {
     setToastMsg({ m, bad });
@@ -170,7 +179,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', f);
   }, []);
 
-  // the bell and the inbox badge: now, after every change, each minute and when the tab is opened again
+  // the inbox badge: now, after every change, each minute and when the tab is opened again
   useEffect(() => {
     if (!signedIn) return;
     const f = () => {
@@ -214,6 +223,7 @@ export default function App() {
     setOpts(null);
     setMe(null);
     setCounts(null);
+    setNotices(NOTICES_START);
     location.hash = '';
     setSignedIn(false);
   }
@@ -222,12 +232,7 @@ export default function App() {
   const account = (
     <div className="topline">
       <LangButton />
-      <button type="button" className="bell" onClick={() => go('inbox')} aria-label={L('ກ່ອງເຂົ້າ: {0} ລາຍການ', todo)} title={L('ກ່ອງເຂົ້າ')}>
-        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />
-        </svg>
-        {todo > 0 && <span className="nbadge">{todo}</span>}
-      </button>
+      <NotificationBell state={notices} onChange={setNotices} onOpen={() => go('inbox')} onAll={() => go('notices')} />
       <div className="acct">
         <b className="who">{name}</b>
         <span className="av" role="img" title={`${name} · ${seat?.title ?? L('ບໍ່ມີຕຳແໜ່ງ')}`} aria-hidden="true">
@@ -241,7 +246,7 @@ export default function App() {
   );
   return (
     <div className="app">
-      <Rail page={page} todo={todo} can={can} go={(v) => go(v as View)} mini={mini} setMini={setMini} onLogout={logout} person={{ name, seat: seat?.title ?? L('ບໍ່ມີຕຳແໜ່ງ') }} />
+      <Rail page={page} todo={todo} unread={unreadOf(notices)} can={can} go={(v) => go(v as View)} mini={mini} setMini={setMini} onLogout={logout} person={{ name, seat: seat?.title ?? L('ບໍ່ມີຕຳແໜ່ງ') }} />
       <div className="main">
         {/* on my documents it sits in the toolbar's line; elsewhere at the right of the heading */}
         {(approval || !gallery) && account}
@@ -254,6 +259,7 @@ export default function App() {
           <ApprovalPage key={approval} id={approval} people={opts?.share_candidates ?? []} units={opts?.org_units ?? []} meId={me.id} viewer={name} onShow={go} onBack={() => go(page)} onChanged={changed} onEdit={editById} toast={toast} />
         )}
         {!doc && page === 'dash' && <DashboardPage opts={opts} reloadKey={reloadKey} onOpen={openDoc} onEdit={editById} onInbox={() => go('inbox')} toast={toast} />}
+        {page === 'notices' && <NoticesPage state={notices} onChange={setNotices} onOpen={() => go('inbox')} />}
         {!doc && page === 'inbox' && <InboxPage reloadKey={reloadKey} onOpen={openDoc} onLetter={(id) => go('reg', id)} toast={toast} />}
         {!doc && page === 'all' && <AllDocsPage reloadKey={reloadKey} onOpen={openDoc} toast={toast} />}
         {page === 'forms' && <FormsPage can={can} toast={toast} onChanged={changed} />}

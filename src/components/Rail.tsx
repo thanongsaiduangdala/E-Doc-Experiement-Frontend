@@ -19,6 +19,12 @@ const ICONS = {
         <rect x="3" y="13" width="8" height="8" rx="2" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M12 2.5a6.5 6.5 0 0 0-6.5 6.5v4.5L3.5 17v1h17v-1l-2-3.5V9A6.5 6.5 0 0 0 12 2.5z" />
+      <path d="M9.5 21h5" {...line} />
+    </>
+  ),
   doc: (
     <>
       <path d="M7 2.5h7.5L20 8v11.5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2z" />
@@ -72,6 +78,7 @@ type Mod = { id: string; label: string; icon: keyof typeof ICONS; view?: string;
 
 const MODS: Mod[] = [
   { id: 'dash', label: L('Dashboard ແລະ ຕິດຕາມ'), icon: 'dash', view: 'dash' },
+  { id: 'notices', label: L('ແຈ້ງເຕືອນ'), icon: 'bell', view: 'notices' },
   { id: 'docs', label: L('ເອກະສານ ແລະ ເລກທີ'), icon: 'doc', first: 'docs', subs: [
     { label: L('ແຟ້ມເອກະສານ'), view: 'files' },
     { label: L('ສ້າງເອກະສານ'), view: 'docs' },
@@ -107,6 +114,8 @@ const MODS: Mod[] = [
 type Props = {
   page: string;
   todo: number;
+  /** notifications not read yet */
+  unread: number;
   can: (p: string) => boolean;
   go: (view: string) => void;
   mini: boolean;
@@ -115,9 +124,12 @@ type Props = {
   person: { name: string; seat: string };
 };
 
-export function Rail({ page, todo, can, go, mini, setMini, onLogout, person }: Props) {
+export function Rail({ page, todo, unread, can, go, mini, setMini, onLogout, person }: Props) {
   const beside = useBeside();
-  const shown = beside && !mini;
+  // a menu folded by the page (opening a document) stays until its closing movement is done
+  const [wide, setWide] = useState(!mini);
+  if (wide !== !mini && (!mini || !beside)) setWide(!mini);
+  const shown = beside && (wide || !mini);
   /** the collapsed pill, for the opening movement; none when the page starts with the menu open */
   const pill = useRef<PillBox | null>(null);
   const widen = () => {
@@ -133,11 +145,11 @@ export function Rail({ page, todo, can, go, mini, setMini, onLogout, person }: P
   const [tip, setTip] = useState<{ text: string; top: number; left: number } | null>(null);
   const hint = (text: string) => {
     const show = (e: MouseEvent<HTMLElement> | FocusEvent<HTMLElement>) => {
-      if (!mini || !window.matchMedia(WIDE).matches) return;
+      if (!mini || shown || !window.matchMedia(WIDE).matches) return;
       const r = e.currentTarget.getBoundingClientRect();
       setTip({ text, top: r.top + r.height / 2, left: r.right + 22 });
     };
-    return { 'aria-label': mini ? text : undefined, onMouseEnter: show, onFocus: show, onMouseLeave: () => setTip(null), onBlur: () => setTip(null) };
+    return { 'aria-label': mini && !shown ? text : undefined, onMouseEnter: show, onFocus: show, onMouseLeave: () => setTip(null), onBlur: () => setTip(null) };
   };
 
   const active = MODS.find((m) => m.view === page || m.subs?.some((s) => s.view === page))?.id;
@@ -149,7 +161,7 @@ export function Rail({ page, todo, can, go, mini, setMini, onLogout, person }: P
     if (!m.subs) return go(m.view!);
     const first = m.first ?? m.subs.find(allowed)?.view;
     // collapsed: the sub-items are hidden, so widen the rail and show this group's
-    const grow = mini && window.matchMedia(WIDE).matches;
+    const grow = mini && !shown && window.matchMedia(WIDE).matches;
     if (grow) widen();
     const open = grow || !isOpen(m.id);
     if (active === m.id || !first) setRail({ ...(active && { [active]: active === m.id && open }), [m.id]: open }); // one group open at a time
@@ -176,7 +188,8 @@ export function Rail({ page, todo, can, go, mini, setMini, onLogout, person }: P
             <path className="v" d="M12 5v14" />
           </svg>
         )}
-        {m.id === 'flow' && todo > 0 && <span className="dot" />}
+        {m.id === 'notices' && unread > 0 && (!mini || shown) && <span className="nbadge">{unread}</span>}
+        {((m.id === 'flow' && todo > 0) || (m.id === 'notices' && unread > 0)) && <span className="dot" />}
       </button>,
     ];
     // always rendered, so that closing can slide too; a closed one is hidden from mouse and keyboard
@@ -209,7 +222,7 @@ export function Rail({ page, todo, can, go, mini, setMini, onLogout, person }: P
   if (shown)
     return (
       <nav className="rail wide" aria-label={L('ເມນູ')}>
-        <RailWide person={person} from={pill} onClose={() => setMini(true)} onLogout={onLogout}>
+        <RailWide person={person} from={pill} folding={mini} onClose={() => (setWide(false), setMini(true))} onFolded={() => setWide(false)} onLogout={onLogout}>
           {items}
         </RailWide>
       </nav>

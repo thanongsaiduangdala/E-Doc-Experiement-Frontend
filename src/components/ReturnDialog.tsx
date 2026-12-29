@@ -6,12 +6,13 @@ import { DocNotes } from './DocNotes';
 import { fmt } from './DocTable';
 
 /** The quoted words and the text of the comments that go back with a document */
-export function NoteList({ notes }: { notes: DocEvent[] }) {
+export function NoteList({ notes, by }: { notes: DocEvent[]; /** whose card it is in: comments of others get their name */ by?: number }) {
   if (!notes.length) return null;
   return (
     <ol className="rmcl">
       {notes.map((n) => (
-        <li key={n.id}>
+        <li key={n.id} data-note={n.id}>
+          {by !== undefined && n.user_id !== by && <b>{n.user_name}</b>}
           {n.quote && <span className="hlq">“{n.quote}”</span>}
           <span>{n.text}</span>
         </li>

@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { A4Page, ScaledA4, type PageValues } from '../components/A4Page';
 import { DEFAULT_LAYOUT, EditorRibbon, Ruler, ZoomBar } from '../components/EditorRibbon';
+import { EditorComments } from '../components/EditorComments';
 import { RouteEditor, RouteView } from '../components/RouteEditor';
 import { ReferenceEditor } from '../components/DocPicker';
 import { isOpenClass, ShareDialog, ShareEditor } from '../components/ShareEditor';
 import type { CreateOptions, DocumentView, Draft, Folder, Preview, Secrecy } from '../types';
-import { L, nm, skippedText } from '../i18n';
+import { L, nm, skippedText, holderInLao, inLao } from '../i18n';
 
 /** Same three steps as the prototype (ND_STEPS) */
 const ND_STEPS = [L('ຂໍ້ມູນເອກະສານ'), L('ເນື້ອໃນ'), L('ຢືນຢັນ ແລະ ສົ່ງ')];
@@ -86,6 +87,8 @@ export function CreateDocument({
   const [zoom, setZoom] = useState(100);
   /** 100% fits the page to the window, at most 1.25 × its real size (prototype) */
   const canvas = useRef<HTMLDivElement>(null);
+  const paper = useRef<HTMLDivElement>(null);
+  const [saves, setSaves] = useState(0);
   const [fit, setFit] = useState(1);
   useEffect(() => {
     const el = canvas.current;
@@ -149,13 +152,13 @@ export function CreateDocument({
     bodyHtml: d.content,
     docNo,
     date: pv?.merge_values.Current_Date ?? '',
-    position: seat?.title ?? unit?.name_lo ?? '',
-    userName: opts.author.full_name,
+    position: (seat && inLao(seat, 'title')) ?? unit?.name_lo ?? '',
+    userName: inLao(opts.author, 'full_name'),
     watermark: 'ຮ່າງ',
     layout: d.layout,
     signers: d.route.flat().flatMap((id) => {
       const c = cands.get(id);
-      return c ? [{ title: c.title, name: c.holders[0]?.display_name || c.holders[0]?.full_name || '' }] : [];
+      return c ? [{ title: inLao(c, 'title'), name: holderInLao(c.holders[0]) }] : [];
     }),
   };
 
@@ -195,6 +198,7 @@ export function CreateDocument({
       }
       setChanged(true);
       setHasCode(doc.has_access_code);
+      setSaves((n) => n + 1);
       if (submit) {
         toast(L('✓ {0} · ເລກທີ {1}', msg, doc.doc_number));
         onClose(true);
@@ -243,7 +247,7 @@ export function CreateDocument({
   const folderName = d.folder_id ? (nm(folders.find((f) => f.id === d.folder_id)) ?? '') : L('ທົ່ວໄປ');
 
   // prototype ndWhoPlace: under ຊັ້ນຄວາມລັບ for Confidential / Restricted, inside ເພີ່ມເຕີມ otherwise
-  const shareBox = <ShareEditor shares={d.shares} people={opts.share_candidates} secrecy={d.secrecy} onChange={(s) => set('shares', s)} />;
+  const shareBox = <ShareEditor shares={d.shares} people={opts.share_candidates} onChange={(s) => set('shares', s)} />;
 
   // ------------------------------------------------------------ step 1 · ຂໍ້ມູນເອກະສານ
   const step1 = (
@@ -526,8 +530,8 @@ export function CreateDocument({
     </div>
   );
   const mergeList: [string, string][] = [
-    [L('ຊື່ຜູ້ສ້າງ'), opts.author.full_name],
-    [L('ຕຳແໜ່ງ'), seat?.title ?? ''],
+    [L('ຊື່ຜູ້ສ້າງ'), inLao(opts.author, 'full_name')],
+    [L('ຕຳແໜ່ງ'), seat ? inLao(seat, 'title') : ''],
     [L('ພະແນກ'), unit?.name_lo ?? ''],
     [L('ວັນທີ'), pv?.merge_values.Current_Date ?? ''],
     [L('ເລກທີ'), docNo],
@@ -556,19 +560,22 @@ export function CreateDocument({
         ]}
       />
       <button id="ws-save" hidden onClick={() => save(false)} />
-      <div className="ncanvas" ref={canvas}>
-        <div className="pagewrap" style={{ zoom: (fit * zoom) / 100 }}>
-          <Ruler />
-          <A4Page
-            v={{ ...page, title: d.title, watermark: undefined }}
-            live
-            onTitle={(t) => set('title', t)}
-            onBody={(h) => {
-              bodyTouched.current = true;
-              set('content', h);
-            }}
-          />
+      <div className="nwrow">
+        <div className="ncanvas" ref={canvas}>
+          <div className="pagewrap" ref={paper} style={{ zoom: (fit * zoom) / 100 }}>
+            <Ruler />
+            <A4Page
+              v={{ ...page, title: d.title, watermark: undefined }}
+              live
+              onTitle={(t) => set('title', t)}
+              onBody={(h) => {
+                bodyTouched.current = true;
+                set('content', h);
+              }}
+            />
+          </div>
         </div>
+        {editing?.status === 'returned' && <EditorComments id={editing.id} page={paper} text={d.title + d.content} saved={saves} toast={toast} />}
       </div>
       <ZoomBar zoom={zoom} setZoom={setZoom} />
     </div>
@@ -685,9 +692,10 @@ export function CreateDocument({
       {step === 3 && step3}
       {shareOpen && (
         <ShareDialog
+          docTitle={d.title}
+          owner={{ user_id: opts.author.id, name: opts.author.display_name || opts.author.full_name, seat: [seat?.title, nm(unit)].filter(Boolean).join(' · ') }}
           initial={d.shares}
           people={opts.share_candidates}
-          secrecy={d.secrecy}
           ok={L('✓ ຕົກລົງ')}
           busy={busy}
           onClose={() => setShareOpen(false)}

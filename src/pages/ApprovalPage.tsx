@@ -6,20 +6,23 @@ import { DocHeader } from '../components/DocHeader';
 import { FullDoc } from '../components/FullDoc';
 import { BumpTabs } from '../components/BumpTabs';
 import { DocNotes } from '../components/DocNotes';
+import { AskedPeople } from '../components/AskedPeople';
+import { CommentBox, CommentFeed, talkOf } from '../components/CommentFeed';
 import { NoteList, ReturnDialog } from '../components/ReturnDialog';
 import { SideColumn } from '../components/SideColumn';
 import { SideResizer, useSideWidth } from '../components/SideResizer';
 import { VersionBar } from '../components/VersionBar';
-import { hasWords, Modal } from '../components/AdminUi';
+import { FilterButton, hasWords, Modal, type FilterValue } from '../components/AdminUi';
 import { EVENTS, fmt } from '../components/DocTable';
 import { ViewerWatermark } from '../components/Watermark';
+import { initials, LEVEL_ROLE } from '../components/RouteEditor';
 import { ShareDialog } from '../components/ShareEditor';
 import type { Adviser, ApprovalView, Candidate, Decision, DocEvent, NoteAnchor, RouteSeat, SharePerson, UnitRef, VersionText } from '../types';
 import { pageOf } from './MyDocuments';
-import { L, eventText, nm } from '../i18n';
+import { L, allNames, eventText, nm } from '../i18n';
 
 type Toast = (m: string, bad?: boolean) => void;
-type Dialog = Decision | 'reassign' | 'ask' | 'answer' | 'share' | null;
+type Dialog = Decision | 'reassign' | 'ask' | 'share' | null;
 
 const ASK: Record<Decision, { title: string; help: string; label: string; ok: string; cls: string }> = {
   approve: { title: L('ອະນຸມັດເອກະສານ'), help: L('ເອກະສານຈະໄປຂັ້ນຕໍ່ໄປ ຫຼື ສຳເລັດ ຖ້ານີ້ແມ່ນຂັ້ນສຸດທ້າຍ.'), label: L('ຄຳເຫັນ (ບໍ່ບັງຄັບ)'), ok: L('✓ ອະນຸມັດ'), cls: '' },
@@ -40,8 +43,25 @@ const nameOf = (s: RouteSeat) => s.acted_by ?? (s.holders.map((h) => h.display_n
 
 /** Where the document is now (prototype flowTop) */
 function Flow({ doc }: { doc: ApprovalView }) {
+  // sent back: it is with its creator until it is sent again
+  const returned = doc.status === 'returned' ? [...doc.events].reverse().find((e) => e.kind === 'return') : undefined;
   return (
     <ol className="flow">
+      {doc.status === 'returned' && (
+        <li className="current">
+          <span className="n">
+            <svg {...ICON}>
+              <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />
+            </svg>
+          </span>
+          <span className="who">
+            <b>{doc.creator.display_name || doc.creator.full_name}</b>
+            <small>{L('ຜູ້ສ້າງເອກະສານ')}</small>
+          </span>
+          <span className="pill warn">{L('✎ ກຳລັງແກ້ໄຂ')}</span>
+          {returned && <small>{L('ສົ່ງກັບເມື່ອ {0}', fmt(returned.created_at))}</small>}
+        </li>
+      )}
       {(doc.route ?? []).map((s) => {
         const acted = s.seats.find((x) => x.acted_by);
         const state = acted?.status ?? (s.seats.some((x) => x.status === 'current') ? 'current' : s.seats[0].status);
@@ -123,6 +143,19 @@ export function ApprovalPage({
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
+  /** linked to another document, or another one to it; the link button is off until this is known */
+  const [linked, setLinked] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setLinked(false);
+    api
+      .links(id)
+      .then(({ data }) => alive && setLinked(data.out.length + data.in.length > 0))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [id]);
   const load = useCallback(
     async (withCode?: string) => {
       try {
@@ -178,9 +211,10 @@ export function ApprovalPage({
       </div>
     );
 
-  const talk = doc.events.filter((e) => (e.text || e.comment_ids?.length) && e.kind !== 'opinion_ask' && e.kind !== 'opinion');
-  const picks = (e?: DocEvent) => (e?.comment_ids ?? []).map((x) => doc.events.find((n) => n.id === x)).filter((n) => !!n);
-  const sentBack = [...doc.events].reverse().find((e) => e.kind === 'return');
+  /** asked for an opinion, and not the one deciding now */
+  const asked = !doc.can.ask && doc.opinions.some((o) => o.user_id === meId);
+  const talk = talkOf(doc, old?.id ?? doc.current_version?.id);
+  const picks = (e: DocEvent) => (e.comment_ids ?? []).map((x) => doc.events.find((n) => n.id === x)).filter((n) => !!n);
   const back2 = dialog === 'return' || dialog === 'step_back' ? dialog : null;
   const ask = dialog && dialog in ASK && !back2 ? ASK[dialog as Decision] : null;
   const mine = doc.creator.id === meId;
@@ -197,19 +231,20 @@ export function ApprovalPage({
   }
   const sendComment = async (t: string, on?: { quote: string; anchors: NoteAnchor[] }) => {
     const ok = await run(() => api.comment(id, t, on));
-    // the new comment is the last one in the list
-    if (ok) requestAnimationFrame(() => list.current?.scrollTo({ top: list.current.scrollHeight }));
+    // the new comment is the first one in the list, under the opinions
+    if (ok) requestAnimationFrame(() => list.current?.querySelector('.feed')?.scrollIntoView({ block: 'nearest' }));
     return ok;
   };
+  const sendReply = (reply_to: number, t: string) => run(() => api.comment(id, t, { reply_to }));
   // earlier texts are only for the people involved; the others see the version that counts now
   const versions = (doc.versions ?? []).filter((v) => doc.access === 'full' || v.id === doc.current_version?.id);
   const now = pageOf(doc, null);
   // nobody had signed the earlier text as it is signed now
-  const page = old ? { ...now, bodyHtml: old.content, signers: now.signers.map((s) => ({ ...s, signed: undefined })) } : now;
+  const page = old ? { ...now, title: old.title, bodyHtml: old.content, signers: now.signers.map((s) => ({ ...s, signed: undefined })) } : now;
   // the approved document is a clean copy, without marks (prototype hlFinal)
   const clean = doc.status === 'approved' || doc.status === 'archived';
-  const notes = clean ? [] : talk;
-  const canMark = doc.can.comment && !clean && !old;
+  const notes = clean ? [] : talk.notes;
+  const canMark = doc.can.mark && !clean && !old;
   /** from a mark to its card */
   function flashCard(note: number) {
     setTab('talk');
@@ -309,17 +344,16 @@ export function ApprovalPage({
           </button>
         )}
       </DocHeader>
+      {/* a direct child of .page, so it stays in the corner of the screen */}
       {mine && doc.status === 'returned' && (
-        <div className="note" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-          <span style={{ flex: 1 }}>
-            <b>{L('ເອກະສານຖືກສົ່ງກັບໃຫ້ແກ້ໄຂ')}</b>
-            {sentBack?.text && <div>{sentBack.text}</div>}
-            <NoteList notes={picks(sentBack)} />
-          </span>
-          <button type="button" className="btn" onClick={() => onEdit(doc.id)}>
-            {L('✎ ແກ້ໄຂ')}
-          </button>
-        </div>
+        <button type="button" className="btn ndfab" onClick={() => onEdit(doc.id)}>
+          <span>{L('ແກ້ໄຂ')}</span>
+          <i className="ndfabi" aria-hidden="true">
+            <svg {...ICON}>
+              <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />
+            </svg>
+          </i>
+        </button>
       )}
       {full && !doc.locked && (
         <FullDoc title={doc.title} tools={wmButton} onClose={() => setFull(false)}>
@@ -333,6 +367,19 @@ export function ApprovalPage({
         <div className="dtmain">
           {doc.current_version && (
             <VersionBar versions={versions} currentId={doc.current_version.id} shownId={old?.id ?? doc.current_version.id} onShow={showVersion}>
+              <button
+                type="button"
+                className="btn sm sec lkb"
+                disabled={!linked}
+                onClick={() => onShow('link', doc.id)}
+                title={linked ? L('ເອກະສານເຊື່ອມໂຍງ') : undefined}
+                aria-label={L('ເອກະສານເຊື່ອມໂຍງ')}
+              >
+                <svg {...ICON}>
+                  <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
+                  <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+                </svg>
+              </button>
               {!doc.locked && (
                 <>
                   {wmButton}
@@ -356,12 +403,6 @@ export function ApprovalPage({
                   </svg>
                 </button>
               )}
-              <button type="button" className="btn sm sec" onClick={() => onShow('link', doc.id)} title={L('ເອກະສານເຊື່ອມໂຍງ')} aria-label={L('ເອກະສານເຊື່ອມໂຍງ')}>
-                <svg {...ICON}>
-                  <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" />
-                  <path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
-                </svg>
-              </button>
             </VersionBar>
           )}
           <div className="dtdoc" ref={docBox}>
@@ -390,7 +431,7 @@ export function ApprovalPage({
             value={tab}
             onChange={setTab}
             tabs={[
-              { id: 'talk', label: L('ຄຳເຫັນ¦tab'), count: talk.length, icon: <path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9 9 0 0 1-3.8-.8L3 20.5l1.5-4.7A8.3 8.3 0 1 1 21 11.5z" /> },
+              { id: 'talk', label: L('ຄຳເຫັນ¦tab'), count: talk.cards.length, icon: <path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9 9 0 0 1-3.8-.8L3 20.5l1.5-4.7A8.3 8.3 0 1 1 21 11.5z" /> },
               {
                 id: 'history',
                 label: L('ເສັ້ນເວລາ'),
@@ -404,6 +445,7 @@ export function ApprovalPage({
             ]}
           />
           <div className="dtpanel">
+            {tab === 'talk' && doc.can.comment && !old && <CommentBox onSend={sendComment} />}
             {/* only this part scrolls: the tabs and the comment box stay in reach */}
             <div className="dtscroll" ref={list}>
               {tab === 'history' ? (
@@ -435,7 +477,17 @@ export function ApprovalPage({
                 </ul>
               ) : (
                 <>
-                  {(doc.can.ask || doc.opinions.length > 0) && (
+                  {/* someone who was asked just comments below; they only need to see the question, if there is one */}
+                  {asked &&
+                    doc.opinions
+                      .filter((o) => o.user_id === meId && o.question && !o.answered_at)
+                      .map((o) => (
+                        <div className="cmt" key={'q' + o.id}>
+                          <b>{o.asked_by_name}</b>
+                          <p>{o.question}</p>
+                        </div>
+                      ))}
+                  {!asked && (doc.can.ask || doc.opinions.length > 0) && (
                     <section className="opbox">
                       <div className="oph">
                         <b>{L('💬 ຂໍຄວາມເຫັນ')}</b>
@@ -446,46 +498,20 @@ export function ApprovalPage({
                         )}
                       </div>
                       {!doc.opinions.length && <p className="muted">{L('ຍັງບໍ່ໄດ້ຂໍຄວາມເຫັນຈາກໃຜ')}</p>}
-                      {doc.opinions.map((o) => (
-                        <div className="op" key={o.id}>
-                          <b>{o.full_name}</b>{' '}
-                          <span className={'pill ' + (o.answered_at ? 'ok' : 'warn')}>{o.answered_at ? L('ຕອບແລ້ວ') : L('⏳ ລໍຖ້າ')}</span>
-                          <small>
-                            {L('ຂໍໂດຍ {0}{1}', o.asked_by_name, o.question && ` · “${o.question}”`)}
-                          </small>
-                          {o.answer && <p>{o.answer}</p>}
-                        </div>
-                      ))}
-                      {doc.can.answer && (
-                        <button type="button" className="btn" style={{ width: '100%', marginTop: 8 }} onClick={() => open('answer')}>
-                          {L('ໃຫ້ຄວາມເຫັນ')}
-                        </button>
-                      )}
+                      {doc.opinions.length > 0 && <AskedPeople opinions={doc.opinions} busy={busy} onRemove={(u) => run(() => api.removeAsked(id, u))} />}
                     </section>
                   )}
-                  {talk.map((e) => (
-                    <div className="cmt" key={e.id} data-note={e.id}>
-                      <b>{e.user_name}</b> {e.kind !== 'comment' && <span className={'pill ' + EVENTS[e.kind][1]}>{EVENTS[e.kind][0]}</span>}
-                      {e.quote &&
-                        (found.includes(e.id) ? (
-                          <button type="button" className="hlq" title={L('ໄປຫາຂໍ້ຄວາມໃນເອກະສານ')} onClick={() => flash(docBox.current?.querySelectorAll(`mark.hl[data-n="${e.id}"]`))}>
-                            “{e.quote}”
-                          </button>
-                        ) : (
-                          <div className="hlq">“{e.quote}”</div>
-                        ))}
-                      {e.text && <p>{e.text}</p>}
-                      <NoteList notes={picks(e)} />
-                      {e.quote && !clean && !found.includes(e.id) && <p className="hlgone">{L('⚠ ຂໍ້ຄວາມນີ້ບໍ່ມີໃນເວີຊັນທີ່ເປີດຢູ່ແລ້ວ')}</p>}
-                      <small>{fmt(e.created_at)}</small>
-                    </div>
-                  ))}
-                  {!talk.length && <p className="muted">{L('ຍັງບໍ່ມີຄຳເຫັນ')}</p>}
-                  {canMark && !doc.locked && <p className="muted hlhint">{L('💡 ເລືອກຂໍ້ຄວາມໃນເອກະສານ ເພື່ອໃສ່ຄຳເຫັນໃສ່ຈຸດນັ້ນ')}</p>}
+                  <CommentFeed
+                    {...talk}
+                    found={found}
+                    stale={!clean}
+                    picks={picks}
+                    onReply={old ? undefined : sendReply}
+                    onQuote={(n) => flash(docBox.current?.querySelectorAll(`mark.hl[data-n="${n}"]`))}
+                  />
                 </>
               )}
             </div>
-            {tab === 'talk' && doc.can.comment && <CommentBox onSend={sendComment} />}
           </div>
         </SideColumn>
       </div>
@@ -496,7 +522,7 @@ export function ApprovalPage({
           sub={`${doc.doc_number ?? ''} · ${doc.title}`}
           help={ASK[back2].help}
           sheet={paper}
-          notes={doc.events.filter((e) => e.kind === 'comment' && e.text && e.version_label === doc.current_version?.version_label)}
+          notes={talk.notes.filter((e) => e.kind === 'comment' && !e.reply_to)}
           busy={busy}
           toast={toast}
           onAdd={addNote}
@@ -541,30 +567,15 @@ export function ApprovalPage({
       )}
       {dialog === 'share' && (
         <ShareDialog
+          docTitle={doc.title}
+          owner={{ user_id: doc.creator.id, name: doc.creator.display_name || doc.creator.full_name || '', seat: [doc.created_position?.title, nm(doc.org_unit)].filter(Boolean).join(' · ') }}
           initial={doc.shares ?? []}
           people={people}
-          secrecy={doc.secrecy}
           ok={L('✓ ບັນທຶກ')}
           busy={busy}
           onClose={() => setDialog(null)}
           onSave={(s) => run(() => api.setShares(id, s))}
         />
-      )}
-      {dialog === 'answer' && (
-        <Modal
-          title={L('ໃຫ້ຄວາມເຫັນ')}
-          onClose={() => setDialog(null)}
-          footer={
-            <button type="button" className="btn" disabled={busy || !note.trim()} onClick={() => run(() => api.answerOpinion(id, note.trim()))}>
-              {L('ສົ່ງຄວາມເຫັນ')}
-            </button>
-          }
-        >
-          <label className="field">
-            <span>{L('ຄວາມເຫັນຂອງທ່ານ *')}</span>
-            <textarea rows={5} maxLength={2000} autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
-        </Modal>
       )}
       {(dialog === 'ask' || dialog === 'reassign') && (
         <PeopleModal
@@ -649,27 +660,6 @@ function DeliveryBox({ doc, units, busy, run }: { doc: ApprovalView; units: Unit
   );
 }
 
-function CommentBox({ onSend }: { onSend: (text: string) => Promise<boolean> }) {
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="cbox"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        if (await onSend(text.trim())) setText('');
-        setBusy(false);
-      }}
-    >
-      <textarea className="inp" rows={2} maxLength={2000} placeholder={L('ຂຽນຄຳເຫັນ…')} aria-label={L('ຄຳເຫັນ')} value={text} onChange={(e) => setText(e.target.value)} />
-      <button className="btn sm" disabled={busy || !text.trim()}>
-        {L('ສົ່ງຄຳເຫັນ')}
-      </button>
-    </form>
-  );
-}
-
 /** Pick people to ask, or the one seat that takes over */
 function PeopleModal({
   id,
@@ -692,6 +682,7 @@ function PeopleModal({
   const [q, setQ] = useState('');
   const [sel, setSel] = useState<number[]>([]);
   const [note, setNote] = useState('');
+  const [filter, setFilter] = useState<FilterValue>({});
   useEffect(() => {
     api
       .approvalPeople(id)
@@ -699,22 +690,43 @@ function PeopleModal({
       .catch((e: ApiError) => toast(e.message, true));
   }, [id, toast]);
   const asking = mode === 'ask';
-  const list = useMemo(
+  const people = useMemo(
     () =>
       (asking
-        ? (data?.advisers ?? []).map((a) => ({ id: a.user_id, name: a.full_name, sub: [a.title, a.org_unit].filter(Boolean).join(' · ') }))
+        ? (data?.advisers ?? []).map((a) => ({
+            id: a.user_id,
+            name: a.display_name || a.full_name,
+            title: a.title ?? '',
+            dept: a.org_unit ?? L('ບໍ່ມີພະແນກ'),
+            level: a.level ?? 9,
+            text: allNames(a, 'full_name', 'display_name', 'title', 'org_unit'),
+          }))
         : (data?.seats ?? []).map((s) => ({
             id: s.position_id,
-            name: s.holders.map((h) => h.full_name).join(', '),
-            sub: `${s.title} · ${nm(s.org_unit)}`,
+            name: s.holders.map((h) => h.display_name || h.full_name).join(', '),
+            title: s.title,
+            dept: nm(s.org_unit),
+            level: s.level,
+            text: [allNames(s, 'title'), s.org_unit.name_lo, s.org_unit.name_en, ...s.holders.map((h) => allNames(h, 'full_name', 'display_name'))].join(' '),
           }))
-      ).filter((x) => hasWords(`${x.name} ${x.sub}`, q)),
-    [data, asking, q],
+      )
+        .map((x) => ({ ...x, role: LEVEL_ROLE[x.level] ?? '' }))
+        .sort((a, b) => a.level - b.level),
+    [data, asking],
   );
+  type Person = (typeof people)[number];
+  const found = people.filter((x) => hasWords(x.text, q));
+  const passes = (x: Person, skip?: string) => (['dept', 'role'] as const).every((k) => k === skip || !filter[k]?.length || filter[k].includes(x[k]));
+  const list = found.filter((x) => passes(x));
+  const options = (k: 'dept' | 'role') =>
+    [...new Set(people.map((x) => x[k]).filter(Boolean))].map((v) => ({ value: v, label: v, count: found.filter((x) => passes(x, k) && x[k] === v).length }));
+  const groups = new Map<string, Person[]>();
+  list.forEach((x) => groups.set(x.dept, [...(groups.get(x.dept) ?? []), x]));
   const pick = (x: number) => setSel((s) => (asking ? (s.includes(x) ? s.filter((y) => y !== x) : [...s, x]) : [x]));
   return (
     <Modal
       title={asking ? L('ຂໍຄວາມເຫັນ') : L('ສົ່ງຕໍ່ໃຫ້ຜູ້ອື່ນອະນຸມັດ')}
+      shield={false}
       onClose={onClose}
       footer={
         <>
@@ -735,18 +747,50 @@ function PeopleModal({
       <p className="muted" style={{ marginTop: 0 }}>
         {asking ? L('ຜູ້ທີ່ທ່ານເລືອກຈະເປີດເອກະສານນີ້ ແລະ ໃຫ້ຄວາມເຫັນໄດ້ ແຕ່ອະນຸມັດບໍ່ໄດ້.') : L('ຜູ້ທີ່ທ່ານເລືອກຈະອະນຸມັດຂັ້ນນີ້ແທນ ແລະ ທ່ານຈະບໍ່ໄດ້ອະນຸມັດຂັ້ນນີ້ອີກ.')}
       </p>
-      <input className="inp" type="search" autoFocus placeholder={L('🔍 ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…')} value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="picklist">
-        {!data && <p className="muted">{L('ກຳລັງໂຫຼດ…')}</p>}
-        {data && !list.length && <p className="muted">{L('ບໍ່ພົບ')}</p>}
-        {list.map((x) => (
-          <label className="rpck" key={x.id}>
-            <input type={asking ? 'checkbox' : 'radio'} name="pick" checked={sel.includes(x.id)} onChange={() => pick(x.id)} />
-            <span>
-              <b>{x.name}</b>
-              <small>{x.sub}</small>
-            </span>
-          </label>
+      {/* the people list of ແກ້ໄຂຜູ້ອະນຸມັດ, with a tick for each */}
+      <div className="xr2s">
+        <label className="xrl">
+          <span aria-hidden="true">🔍</span>
+          <input
+            type="search"
+            autoFocus
+            autoComplete="off"
+            placeholder={L('ຄົ້ນຫາ ຊື່ / ຕຳແໜ່ງ / ພະແນກ…')}
+            aria-label={L('ຄົ້ນຫາຄົນ')}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+        </label>
+        <FilterButton
+          value={filter}
+          onChange={setFilter}
+          resultLabel={L('ສະແດງ {0} ຄົນ', list.length)}
+          sections={[
+            { key: 'dept', label: L('ພະແນກ'), options: options('dept') },
+            { key: 'role', label: L('ບົດບາດ'), options: options('role') },
+          ]}
+        />
+      </div>
+      <div className="xrlist shlist" role="group" aria-label={L('ຜູ້ທີ່ເລືອກໄດ້')}>
+        {!data && <div className="xrnone muted">{L('ກຳລັງໂຫຼດ…')}</div>}
+        {data && !list.length && <div className="xrnone muted">{L('ບໍ່ພົບ')}</div>}
+        {[...groups].map(([dept, members]) => (
+          <div key={dept}>
+            <div className="xrgh">{dept}</div>
+            {members.map((x) => (
+              <label key={x.id} className={'xropt' + (sel.includes(x.id) ? ' on' : '')}>
+                <input type={asking ? 'checkbox' : 'radio'} name="pick" checked={sel.includes(x.id)} onChange={() => pick(x.id)} />
+                <span className="av" aria-hidden="true">
+                  {initials(x.name)}
+                </span>
+                <span className="t">
+                  <b>{x.name}</b>
+                  <span>{x.title}</span>
+                </span>
+                {x.role && <span className="pill dot info">{x.role}</span>}
+              </label>
+            ))}
+          </div>
         ))}
       </div>
       <label className="field">

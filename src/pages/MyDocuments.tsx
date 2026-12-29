@@ -6,7 +6,7 @@ import { FolderBar, MoveDialog, type Naming, type Place } from '../components/Fo
 import { PlusMenu } from '../components/PlusMenu';
 import { STATUS_PILL } from '../components/DocTable';
 import type { CreateOptions, DocumentView } from '../types';
-import { L, nm } from '../i18n';
+import { L, nm, holderInLao, inLao } from '../i18n';
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
@@ -41,16 +41,16 @@ export function pageOf(d: DocumentView, opts: CreateOptions | null) {
     bodyHtml: d.current_version?.content ?? '',
     docNo: d.doc_number ?? '',
     date: fmtDate(d.submitted_at ?? d.created_at).slice(0, 10),
-    position: d.created_position?.title ?? d.org_unit?.name_lo ?? '',
-    userName: d.creator.full_name ?? opts?.author.full_name ?? '',
+    position: (d.created_position && inLao(d.created_position, 'title')) ?? d.org_unit?.name_lo ?? '',
+    userName: inLao(d.creator, 'full_name') ?? (opts ? inLao(opts.author, 'full_name') : ''),
     watermark: d.status === 'draft' ? 'ຮ່າງ' : undefined,
     layout: (d.form_data?.layout as PageValues['layout']) ?? undefined,
     // in a group step only the person who approved signs
     signers: (d.route ?? []).flatMap((r) => {
       const done = r.seats.filter((x) => x.status === 'approved');
       return (done.length ? done : r.seats).map((x) => ({
-        title: x.title,
-        name: x.acted_by || x.holders[0]?.display_name || x.holders[0]?.full_name || '',
+        title: inLao(x, 'title'),
+        name: inLao(x, 'acted_by') || holderInLao(x.holders[0]),
         signed: x.status === 'approved' ? fmtDate(x.acted_at).slice(0, 10) : undefined,
       }));
     }),

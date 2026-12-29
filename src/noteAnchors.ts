@@ -76,6 +76,35 @@ function wrap(el: HTMLElement, s: number, e: number, id: number, cls: string) {
   }
 }
 
+/** Where a comment's words are now, without touching the page: for text that is being typed in. Empty = no longer there. */
+export function rangesOf(root: ParentNode, anchors: NoteAnchor[]): Range[] {
+  const out: Range[] = [];
+  for (const a of anchors) {
+    const el = area(root, a.k);
+    const s = el && locate(a, el.textContent ?? '');
+    if (!el || s === null) continue;
+    const e = s + a.t.length;
+    const r = document.createRange();
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let at = 0;
+    let begun = false;
+    for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+      const end = at + n.data.length;
+      if (!begun && s < end) {
+        r.setStart(n, s - at);
+        begun = true;
+      }
+      if (begun && e <= end) {
+        r.setEnd(n, e - at);
+        out.push(r);
+        break;
+      }
+      at = end;
+    }
+  }
+  return out;
+}
+
 export function clearMarks(root: ParentNode) {
   root.querySelectorAll('mark.hl').forEach((m) => {
     const parent = m.parentNode;

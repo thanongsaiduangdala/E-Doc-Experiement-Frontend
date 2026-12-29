@@ -211,7 +211,7 @@ export function DashboardPage({
                 <b>{e.title}</b>
                 <small>
                   {e.user_name} · {EVENTS[e.kind][0]}
-                  {e.kind === 'opinion_ask' && ` ${e.target}`}
+                  {(e.kind === 'opinion_ask' || e.kind === 'opinion_remove') && ` ${e.target}`}
                 </small>
               </span>
               <small>{fmt(e.created_at)}</small>

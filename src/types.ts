@@ -205,7 +205,9 @@ export interface AdminUser {
   id: number;
   employee_code: string | null;
   full_name: string;
+  full_name_en: string | null;
   display_name: string | null;
+  display_name_en: string | null;
   email: string | null;
   phone: string | null;
   status: 'active' | 'inactive' | 'locked';
@@ -228,8 +230,11 @@ export interface AdminUser {
 }
 
 export interface UserInput {
+  /** Lao */
   full_name: string;
+  full_name_en: string;
   display_name?: string | null;
+  display_name_en?: string | null;
   email: string;
   phone?: string | null;
   employee_code?: string | null;
@@ -295,6 +300,8 @@ export interface DocRow {
   submitted_at: string | null;
   updated_at: string;
   age_days: number | null;
+  /** when the current step must be decided */
+  due_at: string | null;
   step: number | null;
   step_count: number;
   with: string[];
@@ -312,7 +319,7 @@ export interface Counts {
   total: number;
 }
 
-export type EventKind = 'submit' | 'approve' | 'reject' | 'return' | 'step_back' | 'reassign' | 'comment' | 'opinion_ask' | 'opinion' | 'share' | 'send' | 'ack';
+export type EventKind = 'submit' | 'approve' | 'reject' | 'return' | 'step_back' | 'reassign' | 'comment' | 'opinion_ask' | 'opinion' | 'opinion_remove' | 'share' | 'send' | 'ack';
 export interface DocEvent {
   id: number;
   kind: EventKind;
@@ -327,6 +334,11 @@ export interface DocEvent {
   anchors: NoteAnchor[] | null;
   /** sent back: the comments that have to be dealt with */
   comment_ids: number[] | null;
+  /** the comment this one answers */
+  reply_to: number | null;
+  /** ids of the versions it is shown with in the comments; none = history only */
+  on: number[];
+  can_reply: boolean;
   created_at: string;
 }
 
@@ -344,6 +356,9 @@ export interface Opinion {
   user_id: number;
   full_name: string | null;
   asked_by_name: string;
+  /** of the document when it was asked */
+  version_label: string | null;
+  can_remove: boolean;
   question: string | null;
   answer: string | null;
   answered_at: string | null;
@@ -360,16 +375,25 @@ export interface ApprovalView extends DocumentView {
   delivery: Delivery;
   /** you decide for a seat you act for (ຮັກສາການແທນ) */
   acting: boolean;
-  can: { decide: boolean; step_back: boolean; reassign: boolean; ask: boolean; answer: boolean; comment: boolean; share: boolean };
+  can: { decide: boolean; step_back: boolean; reassign: boolean; ask: boolean; answer: boolean; /** the box to write in */ comment: boolean; /** comments on selected text */ mark: boolean; share: boolean };
 }
 
 export type Decision = 'approve' | 'reject' | 'return' | 'step_back';
+
+/** One person in the developer login list */
+export interface DevUser {
+  id: number;
+  full_name: string;
+  email: string | null;
+  positions: { title: string; level: number; org_unit: UnitRef | null }[];
+}
 
 export interface Adviser {
   user_id: number;
   full_name: string;
   display_name: string | null;
   title: string | null;
+  level: number | null;
   org_unit: string | null;
 }
 
@@ -460,6 +484,8 @@ export interface VersionText {
   change_note: string | null;
   edited_by_name: string | null;
   created_at: string;
+  /** of this version */
+  title: string;
   content: string;
 }
 

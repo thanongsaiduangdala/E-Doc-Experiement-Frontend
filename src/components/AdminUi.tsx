@@ -39,7 +39,9 @@ export function PermChips({ permissions, clearance }: { permissions: string[]; c
 export function Modal({
   title,
   icon,
+  shield = true,
   wide,
+  cls,
   onClose,
   footer,
   children,
@@ -47,7 +49,10 @@ export function Modal({
   title: string;
   /** gives the plain look of the prototype's pickers: this icon, no divider lines and no ✕ */
   icon?: string;
+  shield?: boolean;
   wide?: boolean;
+  /** a look of its own (styles.css) */
+  cls?: string;
   onClose: () => void;
   footer: React.ReactNode;
   children: React.ReactNode;
@@ -63,10 +68,10 @@ export function Modal({
   }, []);
   return (
     <div ref={box} className="rpmo" role="dialog" aria-modal="true" aria-label={title}>
-      <div className={'rpmp' + (wide ? ' wide' : '') + (icon ? ' plain' : '')}>
+      <div className={'rpmp' + (wide ? ' wide' : '') + (icon ? ' plain' : '') + (cls ? ' ' + cls : '')}>
         <div className="rpmh">
           <h3>
-            {icon ? <span aria-hidden="true">{icon}</span> : <Shield />} {title}
+            {icon ? <span aria-hidden="true">{icon}</span> : shield && <Shield />} {title}
           </h3>
           {!icon && (
             <button type="button" className="rpx" onClick={onClose} aria-label={L('ປິດ')}>

@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { CreateOptions, Secrecy, Share, SharePerson } from '../types';
 import { FilterButton, hasWords, Modal, type FilterValue } from './AdminUi';
+import { COLORS } from './CommentFeed';
 import { initials, LEVEL_ROLE } from './RouteEditor';
-import { L } from '../i18n';
+import { allNames, L } from '../i18n';
 
 /** Prototype vbPermOpts */
 const PERMS: [Share['permission'], string][] = [
@@ -15,16 +16,47 @@ const seatOf = (p: SharePerson) => [p.title, p.org_unit].filter(Boolean).join(' 
 /** Prototype pubOk: once sent, everyone may open these */
 export const isOpenClass = (s: Secrecy) => s === 'public' || s === 'internal';
 
+/** One line per person: initials, name and seat, and the permission, where they can also be taken out */
+function ShareRow({ s, onChange }: { s: Share; onChange: (permission: Share['permission'] | null) => void }) {
+  return (
+    <li>
+      <span className="shav" style={{ background: COLORS[s.user_id % COLORS.length] }} aria-hidden="true">
+        {initials(nameOf(s))}
+      </span>
+      <span className="w">
+        <b>{nameOf(s)}</b>
+        <small>{seatOf(s)}</small>
+      </span>
+      <select aria-label={L('ສິດຂອງ {0}', nameOf(s))} value={s.permission} onChange={(e) => onChange(e.target.value === 'remove' ? null : (e.target.value as Share['permission']))}>
+        {PERMS.map(([v, label]) => (
+          <option key={v} value={v}>
+            {label}
+          </option>
+        ))}
+        <option value="remove">{L('ເອົາອອກ')}</option>
+      </select>
+    </li>
+  );
+}
+
+export interface ShareOwner {
+  user_id: number;
+  name: string;
+  /** seat and department */
+  seat: string;
+}
+
 /** Who sees this document + ＋ ເພີ່ມຄົນ (prototype ndShareDraw) */
 export function ShareEditor({
   shares,
   people,
-  secrecy,
+  owner,
   onChange,
 }: {
   shares: Share[];
   people: CreateOptions['share_candidates'];
-  secrecy: Secrecy;
+  /** in the share window: shown as the first person */
+  owner?: ShareOwner;
   onChange: (s: Share[]) => void;
 }) {
   const [adding, setAdding] = useState(false);
@@ -32,34 +64,35 @@ export function ShareEditor({
   return (
     <div className="shbox">
       <div className="oph">
-        <b>{L('👥 ໃຜເຫັນເອກະສານນີ້')}</b>
-        <button type="button" className="btn sm sec" onClick={() => setAdding(true)}>
+        {owner ? <span>{L('ເພີ່ມຄົນໃຫ້ເບິ່ງ ຫຼື ໃຫ້ຄຳເຫັນໃນເອກະສານນີ້')}</span> : <b>{L('👥 ໃຜເຫັນເອກະສານນີ້')}</b>}
+        <button type="button" className={owner ? 'btn' : 'btn sm sec'} onClick={() => setAdding(true)}>
           {L('＋ ເພີ່ມຄົນ')}
         </button>
       </div>
-      {isOpenClass(secrecy) && <p className="muted">{L('ທຸກຄົນເບິ່ງໄດ້ຫຼັງສົ່ງອະນຸມັດ · ເພີ່ມຄົນເພື່ອໃຫ້ເຂົາເຫັນແຕ່ສະບັບຮ່າງ ຫຼື ໃຫ້ຄຳເຫັນ')}</p>}
-      {shares.map((s) => (
-        <div className="shrow" key={s.user_id}>
-          <span className="w">
-            <b>{nameOf(s)}</b>
-            <small>{seatOf(s)}</small>
-          </span>
-          <select
-            aria-label={L('ສິດຂອງ {0}', nameOf(s))}
-            value={s.permission}
-            onChange={(e) => onChange(shares.map((x) => (x === s ? { ...x, permission: e.target.value as Share['permission'] } : x)))}
-          >
-            {PERMS.map(([v, label]) => (
-              <option key={v} value={v}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <button type="button" className="rpx" title={L('ລຶບ')} aria-label={L('ລຶບ {0}', nameOf(s))} onClick={() => onChange(shares.filter((x) => x !== s))}>
-            ✕
-          </button>
-        </div>
-      ))}
+      {owner && <h4>{L('{0} ຄົນມີສິດເຂົ້າເຖິງ', shares.length + 1)}</h4>}
+      {(owner || shares.length > 0) && (
+        <ul className="shlst">
+          {owner && (
+            <li>
+              <span className="shav" style={{ background: COLORS[owner.user_id % COLORS.length] }} aria-hidden="true">
+                {initials(owner.name)}
+              </span>
+              <span className="w">
+                <b>{owner.name}</b>
+                <small>{owner.seat}</small>
+              </span>
+              <span className="shown">{L('ເຈົ້າຂອງ')}</span>
+            </li>
+          )}
+          {shares.map((s) => (
+            <ShareRow
+              key={s.user_id}
+              s={s}
+              onChange={(permission) => onChange(permission ? shares.map((x) => (x === s ? { ...x, permission } : x)) : shares.filter((x) => x !== s))}
+            />
+          ))}
+        </ul>
+      )}
       {adding && (
         <AddPeople
           people={free}
@@ -84,7 +117,7 @@ function AddPeople({ people, onClose, onAdd }: { people: SharePerson[]; onClose:
   const [permission, setPermission] = useState<Share['permission']>('comment');
   const [filter, setFilter] = useState<FilterValue>({});
   const found = people
-    .filter((p) => hasWords(`${p.full_name} ${p.display_name ?? ''} ${seatOf(p)}`, q))
+    .filter((p) => hasWords(allNames(p, 'full_name', 'display_name', 'title', 'org_unit'), q))
     .sort((a, b) => (a.level ?? 9) - (b.level ?? 9));
   const val = (p: SharePerson): Record<string, string> => ({ dept: deptOf(p), role: roleOf(p) });
   const passes = (p: SharePerson, skip?: string) => ['dept', 'role'].every((k) => k === skip || !filter[k]?.length || filter[k].includes(val(p)[k]));
@@ -191,17 +224,19 @@ function AddPeople({ people, onClose, onAdd }: { people: SharePerson[]; onClose:
 
 /** ແບ່ງປັນເອກະສານ (Share): changes count only after "save" */
 export function ShareDialog({
+  docTitle,
+  owner,
   initial,
   people,
-  secrecy,
   ok,
   busy,
   onClose,
   onSave,
 }: {
+  docTitle: string;
+  owner: ShareOwner;
   initial: Share[];
   people: SharePerson[];
-  secrecy: Secrecy;
   ok: string;
   busy?: boolean;
   onClose: () => void;
@@ -210,7 +245,9 @@ export function ShareDialog({
   const [shares, setShares] = useState(initial);
   return (
     <Modal
-      title={L('ແບ່ງປັນເອກະສານ (Share)')}
+      title={docTitle.trim() ? L('ແບ່ງປັນ “{0}”', docTitle.trim()) : L('ແບ່ງປັນເອກະສານ (Share)')}
+      cls="shmod"
+      shield={false}
       onClose={onClose}
       footer={
         <>
@@ -223,7 +260,7 @@ export function ShareDialog({
         </>
       }
     >
-      <ShareEditor shares={shares} people={people} secrecy={secrecy} onChange={setShares} />
+      <ShareEditor shares={shares} people={people} owner={owner} onChange={setShares} />
     </Modal>
   );
 }

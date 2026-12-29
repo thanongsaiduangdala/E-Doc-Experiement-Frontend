@@ -48,7 +48,7 @@ export function VersionsPage({ id, onPick, toast }: { id: number | null; onPick:
   }
 
   const [a, b] = [data?.versions[pair[0]], data?.versions[pair[1]]];
-  const rows = useMemo(() => (a && b && a !== b ? diffLines(htmlLines(a.content), htmlLines(b.content)) : null), [a, b]);
+  const rows = useMemo(() => (a && b && a !== b ? diffLines([a.title, ...htmlLines(a.content)], [b.title, ...htmlLines(b.content)]) : null), [a, b]);
   const pick = (which: 0 | 1, label: string) => (
     <label className="field" style={{ flex: '1 1 200px' }}>
       <span>{label}</span>

@@ -10,20 +10,25 @@ export interface BumpTab<T extends string> {
 
 const BAR = 56;
 
+/** where the line rises, and how much wider than usual, for a long label */
+type Spot = { x: number; more: number };
+
 /** The line along the bottom of the bar that rises over x and comes down again. */
-function line(w: number, x: number) {
+function line(w: number, { x, more }: Spot) {
+  const l = x - more;
+  const r = x + more;
   const low = BAR - 2;
   const top = 4;
-  return `M0 ${low}H${x - 56}C${x - 32} ${low} ${x - 38} ${top} ${x - 9} ${top}H${x + 9}C${x + 38} ${top} ${x + 32} ${low} ${x + 56} ${low}H${w}`;
+  return `M0 ${low}H${l - 56}C${l - 32} ${low} ${l - 38} ${top} ${l - 9} ${top}H${r + 9}C${r + 38} ${top} ${r + 32} ${low} ${r + 56} ${low}H${w}`;
 }
 
 /** Tabs in a white box; a gold line runs along its bottom and curves up around the chosen one, sliding there */
 export function BumpTabs<T extends string>({ tabs, value, onChange }: { tabs: BumpTab<T>[]; value: T; onChange: (id: T) => void }) {
   const root = useRef<HTMLDivElement>(null);
-  const at = useRef<number | null>(null);
+  const at = useRef<Spot | null>(null);
   const index = tabs.findIndex((t) => t.id === value);
 
-  const draw = (x: number) => {
+  const draw = (x: Spot) => {
     const el = root.current;
     if (!el) return;
     at.current = x;
@@ -31,19 +36,21 @@ export function BumpTabs<T extends string>({ tabs, value, onChange }: { tabs: Bu
     el.querySelector('svg')!.setAttribute('viewBox', `0 0 ${w} ${BAR}`);
     el.querySelector('svg path')!.setAttribute('d', line(w, x));
   };
-  const goal = () => {
+  const goal = (): Spot => {
     const b = root.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    return b ? b.offsetLeft + b.offsetWidth / 2 : 0;
+    // the label stands where the line is about 38px from the middle
+    return b ? { x: b.offsetLeft + b.offsetWidth / 2, more: Math.max(0, b.querySelector<HTMLElement>('.lb')!.offsetWidth / 2 - 32) } : { x: 0, more: 0 };
   };
 
   useLayoutEffect(() => {
     const to = goal();
     const from = at.current;
-    if (from === null || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return draw(to);
+    if (from === null || (from.x === to.x && from.more === to.more) || matchMedia('(prefers-reduced-motion: reduce)').matches) return draw(to);
     const start = performance.now();
     let frame = requestAnimationFrame(function step(now) {
       const t = Math.min(1, (now - start) / 340);
-      draw(from + (to - from) * (1 - (1 - t) ** 3));
+      const k = 1 - (1 - t) ** 3;
+      draw({ x: from.x + (to.x - from.x) * k, more: from.more + (to.more - from.more) * k });
       if (t < 1) frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
@@ -76,7 +83,7 @@ export function BumpTabs<T extends string>({ tabs, value, onChange }: { tabs: Bu
             </svg>
             {!!t.count && <i>{t.count > 99 ? '99+' : t.count}</i>}
           </span>
-          {t.label}
+          <span className="lb">{t.label}</span>
         </button>
       ))}
     </div>

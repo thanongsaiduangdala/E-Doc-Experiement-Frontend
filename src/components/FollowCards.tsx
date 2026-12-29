@@ -65,7 +65,7 @@ export function FollowCards({ cards, opts, onOpen, onEdit }: { cards: FollowCard
                 {event ? (
                   <>
                     {event.user_name} <b>{EVENTS[event.kind][0]}</b>
-                    {event.kind === 'opinion_ask' && ` ${event.target}`}
+                    {(event.kind === 'opinion_ask' || event.kind === 'opinion_remove') && ` ${event.target}`}
                   </>
                 ) : (
                   L('ຍັງບໍ່ມີປະຫວັດ')

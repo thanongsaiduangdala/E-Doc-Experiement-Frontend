@@ -60,6 +60,7 @@ export class RailMorph {
   p = 1;
   private to: 0 | 1 = 1;
   private frame = 0;
+  private pill: PillBox | null = null;
   private rail: HTMLElement;
   /** every element given a style by hand, to be cleaned at the end */
   private touched = new Set<HTMLElement>();
@@ -89,15 +90,21 @@ export class RailMorph {
     this.p = 0;
     this.run(1, pill, () => this.clean());
   }
-  close(pill: PillBox, done: () => void) {
+  /** movePage: the page slides along; not when it is a new page, which stands in its final place at once */
+  close(pill: PillBox, done: () => void, movePage = true) {
     if (this.view && this.to === 0) return; // already closing
-    this.run(0, pill, done);
+    this.pill = pill;
+    this.run(0, pill, done, movePage);
+  }
+  /** Turns a closing menu around */
+  reopen() {
+    if (this.view && this.to === 0) this.run(1, { height: this.pill!.height }, () => this.clean());
   }
 
-  private run(to: 0 | 1, pill: PillBox, done: () => void) {
+  private run(to: 0 | 1, pill: PillBox, done: () => void, movePage = true) {
     cancelAnimationFrame(this.frame);
     this.to = to;
-    const before = to ? pill.page : places();
+    const before = to ? pill.page : movePage ? places() : undefined;
     if (!this.view) this.measure();
     // the page takes its final width now; the closing menu lies over it
     for (const m of this.moves) m.el.style.transform = '';
@@ -147,6 +154,9 @@ export class RailMorph {
     const brand = el('.rwbrand');
     const person = el('.rwperson');
     const top = panel.getBoundingClientRect().top;
+    const [wide, bar] = [panel.offsetWidth, brand.offsetWidth];
+    // from here on nothing slides by itself, so a group that opens just now is measured at its full height
+    rail.classList.add('morph');
     let last = 0;
     let row = 0;
     const rows = [...rail.querySelectorAll<HTMLElement>('.list > *')].map((e) => {
@@ -155,8 +165,8 @@ export class RailMorph {
       return { el: e, dy: last, boxed: e.matches('.navi.on, .navi.open'), width: r.width };
     });
     this.view = {
-      wide: panel.offsetWidth,
-      bar: brand.offsetWidth,
+      wide,
+      bar,
       full: panel.offsetHeight,
       panel,
       brand,
@@ -170,7 +180,6 @@ export class RailMorph {
     };
     const v = this.view;
     for (const e of [rail, panel, brand, person, v.tab, v.turn, v.out, ...v.words, ...rows.map((r) => r.el)]) this.touched.add(e);
-    rail.classList.add('morph');
   }
 
   /** how far the menu's right edge has come, 0 to 1; the page keeps beside it */

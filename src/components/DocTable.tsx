@@ -26,14 +26,26 @@ export const EVENTS: Record<EventKind, [label: string, tone: string]> = {
   reassign: [L('ສົ່ງຕໍ່ໃຫ້ຜູ້ອື່ນອະນຸມັດ¦ev'), 'sent'],
   comment: [L('ຄຳເຫັນ¦ev'), 'gray'],
   opinion_ask: [L('ຂໍຄວາມເຫັນຈາກ¦ev'), 'sent'],
+  opinion_remove: [L('ເອົາອອກຈາກການຂໍຄວາມເຫັນ¦ev'), 'gray'],
   opinion: [L('ໃຫ້ຄວາມເຫັນ¦ev'), 'ok'],
   share: [L('ແບ່ງປັນ¦ev'), 'sent'],
   send: [L('ກອງເລຂາສົ່ງໄປ¦ev'), 'sent'],
   ack: [L('ຮັບຊາບ¦ev'), 'ok'],
 };
 
+/** How close the deadline is: green, yellow from 3 days before, orange from 1 day before, red once it has passed */
+function dueOf(r: DocRow): { tone: string; text: string } | null {
+  if (!r.due_at) return null;
+  const due = new Date(r.due_at);
+  const now = new Date();
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  const left = day(due) - day(now);
+  if (due < now) return { tone: 'late', text: left < 0 ? L('ເກີນກຳນົດ {0} ມື້', -left) : L('ເກີນກຳນົດແລ້ວ') };
+  return { tone: left <= 1 ? 'near' : left <= 3 ? 'soon' : 'calm', text: left ? L('ເຫຼືອ {0} ມື້', left) : L('ຄົບກຳນົດມື້ນີ້') };
+}
+
 /** One look for every list of documents (prototype .rgtbl) */
-export function DocTable({ rows, onOpen, empty, amounts }: { rows: DocRow[]; onOpen: (id: number) => void; empty: string; /** show the ງົບ column */ amounts?: boolean }) {
+export function DocTable({ rows, onOpen, empty, amounts, deadlines }: { rows: DocRow[]; onOpen: (id: number) => void; empty: string; /** show the ງົບ column */ amounts?: boolean; /** colour each row by its deadline: for documents waiting for you */ deadlines?: boolean }) {
   if (!rows.length) return <div className="dempty">{empty}</div>;
   return (
     <div className="rgtcard">
@@ -51,8 +63,10 @@ export function DocTable({ rows, onOpen, empty, amounts }: { rows: DocRow[]; onO
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="go" onClick={() => onOpen(r.id)}>
+          {rows.map((r) => {
+            const due = deadlines ? dueOf(r) : null;
+            return (
+            <tr key={r.id} className={'go' + (due ? ` due ${due.tone}` : '')} onClick={() => onOpen(r.id)}>
               <td className="mono" style={{ whiteSpace: 'nowrap' }}>
                 {r.doc_number ?? L('(ຍັງບໍ່ມີເລກທີ)')}
               </td>
@@ -78,7 +92,9 @@ export function DocTable({ rows, onOpen, empty, amounts }: { rows: DocRow[]; onO
                   </small>
                 )}
               </td>
-              <td style={{ whiteSpace: 'nowrap' }}>{r.status === 'in_approval' && r.age_days !== null ? L('{0} ວັນ', r.age_days) : '—'}</td>
+              <td style={{ whiteSpace: 'nowrap' }}>{r.status === 'in_approval' && r.age_days !== null ? L('{0} ວັນ', r.age_days) : '—'}
+                {due && <small className="duet" title={fmt(r.due_at)}>{due.text}</small>}
+              </td>
               <td className="rpact">
                 <button
                   type="button"
@@ -92,7 +108,8 @@ export function DocTable({ rows, onOpen, empty, amounts }: { rows: DocRow[]; onO
                 </button>
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>

@@ -1,22 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Candidate } from '../types';
 import { FilterButton, hasWords, type FilterValue } from './AdminUi';
-import { L, nm } from '../i18n';
+import { allNames, L, nm } from '../i18n';
 
 export const initials = (s: string) =>
   s
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((x) => x[0])
+    // Lao writes some vowels before the consonant: ແກ້ວ starts with ກ
+    .map((x) => x.match(/[ກ-ຮໜໝ]|[^\u0E80-\u0EFF]/)?.[0] ?? x[0])
     .join('')
     .toUpperCase();
 
 export const LEVEL_ROLE: Record<number, string> = {
-  1: L('ຜູ້ອະນຸມັດ (Approver)'),
-  2: L('ຜູ້ອະນຸມັດ (Approver)'),
-  3: L('ຜູ້ກວດ (Checker)'),
-  4: L('ຜູ້ສ້າງ (Maker)'),
+  1: L('ຜູ້ອະນຸມັດ'),
+  2: L('ຜູ້ອະນຸມັດ'),
+  3: L('ຜູ້ກວດ'),
+  4: L('ຜູ້ສ້າງ'),
 };
 
 /** A step a form can have besides real seats: "the head of the creator's own unit". Stored as a negative id, never sent to the API as a seat. */
@@ -138,7 +139,7 @@ export function RouteEditor({
   const free = pickable.filter((c) => !used.has(c.position_id));
   const vacant = seats ? 0 : free.filter((c) => c.vacant).length;
   const found = free.filter(
-    (c) => (seats || !c.vacant) && hasWords([c.code, c.title, c.org_unit.name_lo, c.org_unit.name_en, ...c.holders.flatMap((h) => [h.full_name, h.display_name])].join(' '), q),
+    (c) => (seats || !c.vacant) && hasWords([c.code, allNames(c, 'title'), c.org_unit.name_lo, c.org_unit.name_en, ...c.holders.map((h) => allNames(h, 'full_name', 'display_name'))].join(' '), q),
   );
   const val = (c: Candidate): Record<string, string> => ({ dept: String(c.org_unit.id), role: LEVEL_ROLE[c.level] ?? '' });
   const passes = (c: Candidate, skip?: string) => ['dept', 'role'].every((k) => k === skip || !filter[k]?.length || filter[k].includes(val(c)[k]));

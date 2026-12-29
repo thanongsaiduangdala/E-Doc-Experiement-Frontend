@@ -115,6 +115,16 @@ const PHRASES: [string, string][] = [
 export const historyText = (s: string) => (en ? PHRASES.reduce((t, [lo, e]) => t.replace(lo, e), s) : s);
 
 const LABELS = new Set(['status_label', 'secrecy_label', 'level_label', 'label']);
+/** The Lao value of a field that localize() put in English: for the printed page and for forms that edit both languages */
+export function inLao<T extends object, K extends keyof T & string>(o: T, k: K): T[K] {
+  return ((o as Record<string, unknown>)[`${k}_lo`] as T[K] | undefined) ?? o[k];
+}
+/** A seat holder as printed on the page */
+export const holderInLao = (h?: { full_name: string | null; display_name: string | null }) => (h ? inLao(h, 'display_name') || inLao(h, 'full_name') || '' : '');
+/** A field in every language there is, to search in */
+export const allNames = (o: object, ...keys: string[]) =>
+  keys.flatMap((k) => ['', '_lo', '_en'].map((x) => (o as Record<string, unknown>)[k + x])).filter(Boolean).join(' ');
+
 /** Fixed labels in API answers, and `org_unit` beside `org_unit_en`, in the chosen language. What people typed is left alone. */
 export function localize<T>(data: T): T {
   if (!en) return data;
@@ -127,9 +137,13 @@ export function localize<T>(data: T): T {
       const x = o[k];
       const other = o[`${k}_en`];
       if (k === 'form_data') out[k] = x;
+      else if (Array.isArray(x) && Array.isArray(other)) out[k] = other;
       else if (typeof x !== 'string') out[k] = walk(x);
       else if (LABELS.has(k)) out[k] = L(k === 'status_label' ? `${x}¦status` : x);
-      else out[k] = typeof other === 'string' && other ? other : x;
+      else if (typeof other === 'string' && other) {
+        out[k] = other;
+        out[`${k}_lo`] = x; // see inLao()
+      } else out[k] = x;
     }
     return out;
   };
