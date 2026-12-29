@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { BackButton } from '../components/BackButton';
 import { ScaledA4 } from '../components/A4Page';
@@ -20,6 +20,7 @@ import { ShareDialog } from '../components/ShareEditor';
 import type { Adviser, ApprovalView, Candidate, Decision, DocEvent, NoteAnchor, RouteSeat, SharePerson, UnitRef, VersionText } from '../types';
 import { pageOf } from './MyDocuments';
 import { L, allNames, eventText, nm } from '../i18n';
+import { markDiff } from '../diff';
 
 type Toast = (m: string, bad?: boolean) => void;
 type Dialog = Decision | 'reassign' | 'ask' | 'share' | null;
@@ -96,6 +97,21 @@ function flash(els?: NodeListOf<Element> | null) {
   });
 }
 
+/** While comparing: the comments of a version, under its page (prototype cmpNotes) */
+function CompareTalk({ label, count, children }: { label?: string; count: number; children: React.ReactNode }) {
+  return (
+    <section className="dtpanel cmpnl">
+      <div className="oph">
+        <b>
+          {L('ຄຳເຫັນ')} · {label}
+        </b>
+        <span className="pill gray">{count}</span>
+      </div>
+      {children}
+    </section>
+  );
+}
+
 /** One document in the approval chain (prototype v3detail) */
 export function ApprovalPage({
   id,
@@ -115,8 +131,8 @@ export function ApprovalPage({
   units: UnitRef[];
   /** name for the watermark */
   viewer: string;
-  /** the pages of linked documents and versions */
-  onShow: (view: 'link' | 'ver', id: number) => void;
+  /** the page of linked documents */
+  onShow: (view: 'link', id: number) => void;
   meId: number;
   onBack: () => void;
   onChanged: () => void;
@@ -138,6 +154,38 @@ export function ApprovalPage({
   /** an earlier version chosen in the version bar; null = the current one */
   const [old, setOld] = useState<VersionText | null>(null);
   const [unlocked, setUnlocked] = useState<string>();
+  /** the version beside it while comparing (prototype cmpPanel) */
+  const [cmp, setCmp] = useState<VersionText | null>(null);
+  const cmpBox = useRef<HTMLDivElement>(null);
+  /** how wide the page on the left was just before comparing began or ended */
+  const wasWide = useRef(0);
+  const comparing = !!cmp;
+  // the page glides to its new size; the second one comes out from behind it, or the comments come back
+  useLayoutEffect(() => {
+    const left = docBox.current;
+    const from = wasWide.current;
+    wasWide.current = 0;
+    if (!left || !from) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const stacked = !window.matchMedia('(min-width: 1101px)').matches;
+    const beside = left.closest('.dtrow')?.querySelector(comparing ? '.cmpp' : '.dtstick');
+    // in one column the second page stands below the first, out of sight
+    if (stacked && comparing) beside?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    if (still) return;
+    const glide = { duration: 480, easing: 'cubic-bezier(.22, .8, .25, 1)' };
+    const moves = [beside?.animate([{ opacity: 0, transform: stacked ? 'translateY(40px)' : `translateX(${comparing ? '-55%' : '24px'})` }, { opacity: 1, transform: 'none' }], glide)];
+    if (left.offsetWidth !== from) moves.push(left.animate([{ transform: `scale(${from / left.offsetWidth})` }, { transform: 'none' }], glide));
+    return () => moves.forEach((m) => m?.cancel());
+  }, [comparing]);
+  const [cmpFound, setCmpFound] = useState<number[]>([]);
+  const [differs, setDiffers] = useState(true);
+  // after every render: another version or the comment marks may have put fresh text on a page
+  useLayoutEffect(() => {
+    if (!cmp || !docBox.current || !cmpBox.current) return;
+    const left = old?.id ?? doc?.current_version?.id ?? 0;
+    const pages = [docBox.current, cmpBox.current] as const;
+    setDiffers(cmp.id < left ? markDiff(pages[1], pages[0]) : markDiff(pages[0], pages[1]));
+  });
   const [tab, setTab] = useState<'talk' | 'history'>('talk');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [note, setNote] = useState('');
@@ -214,6 +262,7 @@ export function ApprovalPage({
   /** asked for an opinion, and not the one deciding now */
   const asked = !doc.can.ask && doc.opinions.some((o) => o.user_id === meId);
   const talk = talkOf(doc, old?.id ?? doc.current_version?.id);
+  const cmpTalk = cmp && talkOf(doc, cmp.id);
   const picks = (e: DocEvent) => (e.comment_ids ?? []).map((x) => doc.events.find((n) => n.id === x)).filter((n) => !!n);
   const back2 = dialog === 'return' || dialog === 'step_back' ? dialog : null;
   const ask = dialog && dialog in ASK && !back2 ? ASK[dialog as Decision] : null;
@@ -240,7 +289,9 @@ export function ApprovalPage({
   const versions = (doc.versions ?? []).filter((v) => doc.access === 'full' || v.id === doc.current_version?.id);
   const now = pageOf(doc, null);
   // nobody had signed the earlier text as it is signed now
-  const page = old ? { ...now, title: old.title, bodyHtml: old.content, signers: now.signers.map((s) => ({ ...s, signed: undefined })) } : now;
+  const pageFor = (v: VersionText | null) =>
+    v && v.id !== doc.current_version?.id ? { ...now, title: v.title, bodyHtml: v.content, signers: now.signers.map((s) => ({ ...s, signed: undefined })) } : now;
+  const page = pageFor(old);
   // the approved document is a clean copy, without marks (prototype hlFinal)
   const clean = doc.status === 'approved' || doc.status === 'archived';
   const notes = clean ? [] : talk.notes;
@@ -270,18 +321,45 @@ export function ApprovalPage({
       </svg>
     </button>
   );
-  async function showVersion(vid: number) {
-    if (vid === doc!.current_version?.id) return setOld(null);
+  const currentId = doc.current_version?.id ?? 0;
+  const shownId = old?.id ?? currentId;
+  async function texts() {
     try {
       const { data } = await api.versions(id, unlocked);
-      const v = data.versions.find((x) => x.id === vid);
-      if (v) setOld(v);
-      else toast(L('ໃສ່ລະຫັດເປີດເອກະສານກ່ອນ'), true);
+      if (data.versions.length) return data.versions;
+      toast(L('ໃສ່ລະຫັດເປີດເອກະສານກ່ອນ'), true);
     } catch (e) {
       toast((e as ApiError).message, true);
     }
+    return [];
+  }
+  /** the version on the left; the one on the right changes places with it when it is the same */
+  async function showVersion(vid: number) {
+    if (vid === currentId) {
+      if (cmp?.id === vid) setCmp(old);
+      return setOld(null);
+    }
+    const all = await texts();
+    const v = all.find((x) => x.id === vid);
+    if (!v) return;
+    if (cmp?.id === vid) setCmp(all.find((x) => x.id === shownId) ?? null);
+    setOld(v);
+  }
+  function endCompare() {
+    wasWide.current = docBox.current?.offsetWidth ?? 0;
+    setCmp(null);
+  }
+  async function compareWith(vid?: number) {
+    // at first: the version before the one that is open, or the one after the very first
+    const at = versions.findIndex((v) => v.id === shownId);
+    const want = vid ?? (versions[at + 1] ?? versions[at - 1])?.id;
+    const v = (await texts()).find((x) => x.id === want);
+    if (!v) return;
+    if (!cmp) wasWide.current = docBox.current?.offsetWidth ?? 0;
+    setCmp(v);
   }
   const open = (d: Dialog) => {
+    if (cmp?.id === currentId) setCmp(old);
     setOld(null); // decisions are about the current version, so show that one
     setNote('');
     setDialog(d);
@@ -363,7 +441,7 @@ export function ApprovalPage({
       <Flow doc={doc} />
       <DeliveryBox key={doc.delivery.recipients.map((r) => r.id).join()} doc={doc} units={units} busy={busy} run={run} />
 
-      <div className="dtrow" style={side.style}>
+      <div className={'dtrow' + (cmp ? ' cmpon' : '')} style={side.style}>
         <div className="dtmain">
           {doc.current_version && (
             <VersionBar versions={versions} currentId={doc.current_version.id} shownId={old?.id ?? doc.current_version.id} onShow={showVersion}>
@@ -396,8 +474,8 @@ export function ApprovalPage({
                   </button>
                 </>
               )}
-              {versions.length > 1 && (
-                <button type="button" className="btn sm sec" onClick={() => onShow('ver', doc.id)} title={L('ປຽບທຽບເວີຊັນ')} aria-label={L('ປຽບທຽບເວີຊັນ')}>
+              {versions.length > 1 && !doc.locked && !cmp && (
+                <button type="button" className="btn sm sec" onClick={() => void compareWith()} title={L('ປຽບທຽບເວີຊັນ')} aria-label={L('ປຽບທຽບເວີຊັນ')}>
                   <svg {...ICON}>
                     <path d="M12 3v18M4 6h5v12H4zM15 6h5v12h-5z" />
                   </svg>
@@ -423,97 +501,140 @@ export function ApprovalPage({
               sheet
             )}
           </div>
+          {cmp && (
+            <CompareTalk label={versions.find((v) => v.id === shownId)?.version_label} count={talk.cards.length}>
+              <CommentFeed {...talk} found={found} stale={!clean} picks={picks} onReply={old ? undefined : sendReply} onQuote={(n) => flash(docBox.current?.querySelectorAll(`mark.hl[data-n="${n}"]`))} />
+            </CompareTalk>
+          )}
         </div>
 
-        <SideResizer {...side} />
-        <SideColumn foot={verdict}>
-          <BumpTabs
-            value={tab}
-            onChange={setTab}
-            tabs={[
-              { id: 'talk', label: L('ຄຳເຫັນ¦tab'), count: talk.cards.length, icon: <path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9 9 0 0 1-3.8-.8L3 20.5l1.5-4.7A8.3 8.3 0 1 1 21 11.5z" /> },
-              {
-                id: 'history',
-                label: L('ເສັ້ນເວລາ'),
-                icon: (
-                  <>
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3.5 2" />
-                  </>
-                ),
-              },
-            ]}
-          />
-          <div className="dtpanel">
-            {tab === 'talk' && doc.can.comment && !old && <CommentBox onSend={sendComment} />}
-            {/* only this part scrolls: the tabs and the comment box stay in reach */}
-            <div className="dtscroll" ref={list}>
-              {tab === 'history' ? (
-                <ul className="hist">
-                  <li>
-                    <i className="edot gray" />
-                    <div>
-                      <b>{L('ສ້າງເອກະສານ')}</b>
-                      <small>
-                        {doc.creator.full_name} · {fmt(doc.created_at)}
-                      </small>
-                    </div>
-                  </li>
-                  {doc.events.map((e) => (
-                    <li key={e.id}>
-                      <i className={'edot ' + EVENTS[e.kind][1]} />
-                      <div>
-                        <b>{EVENTS[e.kind][0]}</b> {e.kind === 'share' && e.target ? eventText(e.target) : e.target}
-                        {e.text && <p>{e.text}</p>}
-                        <NoteList notes={picks(e)} />
-                        <small>
-                          {e.user_name}
-                          {e.position_title && ` · ${e.position_title}`} · {fmt(e.created_at)}
-                          {e.version_label && ` · ${e.version_label}`}
-                        </small>
-                      </div>
-                    </li>
+        {cmp && cmpTalk ? (
+          <aside className="dtside">
+            <div className="cmpp">
+              <div className="verb">
+                <b id="cmp-l">{L('ປຽບທຽບກັບ')}</b>
+                <select value={cmp.id} onChange={(e) => void compareWith(Number(e.target.value))} aria-labelledby="cmp-l">
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id} disabled={v.id === shownId}>
+                      {v.version_label} · {fmt(v.created_at, false)}
+                      {v.id === shownId && ` ${L('(ເປີດຢູ່ເບື້ອງຊ້າຍ)')}`}
+                    </option>
                   ))}
-                </ul>
-              ) : (
-                <>
-                  {/* someone who was asked just comments below; they only need to see the question, if there is one */}
-                  {asked &&
-                    doc.opinions
-                      .filter((o) => o.user_id === meId && o.question && !o.answered_at)
-                      .map((o) => (
-                        <div className="cmt" key={'q' + o.id}>
-                          <b>{o.asked_by_name}</b>
-                          <p>{o.question}</p>
-                        </div>
-                      ))}
-                  {!asked && (doc.can.ask || doc.opinions.length > 0) && (
-                    <section className="opbox">
-                      <div className="oph">
-                        <b>{L('💬 ຂໍຄວາມເຫັນ')}</b>
-                        {doc.can.ask && (
-                          <button type="button" className="btn sm sec" onClick={() => open('ask')}>
-                            {L('＋ ຂໍຄວາມເຫັນ')}
-                          </button>
-                        )}
-                      </div>
-                      {!doc.opinions.length && <p className="muted">{L('ຍັງບໍ່ໄດ້ຂໍຄວາມເຫັນຈາກໃຜ')}</p>}
-                      {doc.opinions.length > 0 && <AskedPeople opinions={doc.opinions} busy={busy} onRemove={(u) => run(() => api.removeAsked(id, u))} />}
-                    </section>
-                  )}
-                  <CommentFeed
-                    {...talk}
-                    found={found}
-                    stale={!clean}
-                    picks={picks}
-                    onReply={old ? undefined : sendReply}
-                    onQuote={(n) => flash(docBox.current?.querySelectorAll(`mark.hl[data-n="${n}"]`))}
-                  />
-                </>
-              )}
+                </select>
+                <span className="verba">
+                  <button type="button" className="btn sm sec" onClick={endCompare}>
+                    {L('✕ ປິດການປຽບທຽບ')}
+                  </button>
+                </span>
+              </div>
+              {!differs && <p className="muted">{L('ເນື້ອໃນຄືກັນ')}</p>}
+              <div className="dtdoc" ref={cmpBox}>
+                <DocNotes notes={clean ? [] : cmpTalk.notes} canAdd={false} onAdd={async () => false} onFound={setCmpFound}>
+                  <div className="wmwrap">
+                    <ScaledA4 v={pageFor(cmp)} whole />
+                    {mark && <ViewerWatermark viewer={viewer} />}
+                  </div>
+                </DocNotes>
+              </div>
+              <CompareTalk label={cmp.version_label} count={cmpTalk.cards.length}>
+                <CommentFeed {...cmpTalk} found={cmpFound} stale={!clean} picks={picks} onReply={cmp.id === currentId ? sendReply : undefined} onQuote={(n) => flash(cmpBox.current?.querySelectorAll(`mark.hl[data-n="${n}"]`))} />
+              </CompareTalk>
             </div>
-          </div>
-        </SideColumn>
+            {verdict && <div className="dtfoot">{verdict}</div>}
+          </aside>
+        ) : (
+          <>
+            <SideResizer {...side} />
+            <SideColumn foot={verdict}>
+              <BumpTabs
+                value={tab}
+                onChange={setTab}
+                tabs={[
+                  { id: 'talk', label: L('ຄຳເຫັນ¦tab'), count: talk.cards.length, icon: <path d="M21 11.5a8.4 8.4 0 0 1-9 8.3 9 9 0 0 1-3.8-.8L3 20.5l1.5-4.7A8.3 8.3 0 1 1 21 11.5z" /> },
+                  {
+                    id: 'history',
+                    label: L('ເສັ້ນເວລາ'),
+                    icon: (
+                      <>
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v5l3.5 2" />
+                      </>
+                    ),
+                  },
+                ]}
+              />
+              <div className="dtpanel">
+                {tab === 'talk' && doc.can.comment && !old && <CommentBox onSend={sendComment} />}
+                {/* only this part scrolls: the tabs and the comment box stay in reach */}
+                <div className="dtscroll" ref={list}>
+                  {tab === 'history' ? (
+                    <ul className="hist">
+                      <li>
+                        <i className="edot gray" />
+                        <div>
+                          <b>{L('ສ້າງເອກະສານ')}</b>
+                          <small>
+                            {doc.creator.full_name} · {fmt(doc.created_at)}
+                          </small>
+                        </div>
+                      </li>
+                      {doc.events.map((e) => (
+                        <li key={e.id}>
+                          <i className={'edot ' + EVENTS[e.kind][1]} />
+                          <div>
+                            <b>{EVENTS[e.kind][0]}</b> {e.kind === 'share' && e.target ? eventText(e.target) : e.target}
+                            {e.text && <p>{e.text}</p>}
+                            <NoteList notes={picks(e)} />
+                            <small>
+                              {e.user_name}
+                              {e.position_title && ` · ${e.position_title}`} · {fmt(e.created_at)}
+                              {e.version_label && ` · ${e.version_label}`}
+                            </small>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <>
+                      {/* someone who was asked just comments below; they only need to see the question, if there is one */}
+                      {asked &&
+                        doc.opinions
+                          .filter((o) => o.user_id === meId && o.question && !o.answered_at)
+                          .map((o) => (
+                            <div className="cmt" key={'q' + o.id}>
+                              <b>{o.asked_by_name}</b>
+                              <p>{o.question}</p>
+                            </div>
+                          ))}
+                      {!asked && (doc.can.ask || doc.opinions.length > 0) && (
+                        <section className="opbox">
+                          <div className="oph">
+                            <b>{L('💬 ຂໍຄວາມເຫັນ')}</b>
+                            {doc.can.ask && (
+                              <button type="button" className="btn sm sec" onClick={() => open('ask')}>
+                                {L('＋ ຂໍຄວາມເຫັນ')}
+                              </button>
+                            )}
+                          </div>
+                          {!doc.opinions.length && <p className="muted">{L('ຍັງບໍ່ໄດ້ຂໍຄວາມເຫັນຈາກໃຜ')}</p>}
+                          {doc.opinions.length > 0 && <AskedPeople opinions={doc.opinions} busy={busy} onRemove={(u) => run(() => api.removeAsked(id, u))} />}
+                        </section>
+                      )}
+                      <CommentFeed
+                        {...talk}
+                        found={found}
+                        stale={!clean}
+                        picks={picks}
+                        onReply={old ? undefined : sendReply}
+                        onQuote={(n) => flash(docBox.current?.querySelectorAll(`mark.hl[data-n="${n}"]`))}
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+            </SideColumn>
+          </>
+        )}
       </div>
 
       {back2 && (

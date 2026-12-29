@@ -959,4 +959,6 @@ export const EN: Record<string, string> = {
   "{0} ຄົນມີສິດເຂົ້າເຖິງ": "{0|person has access|people have access}",
   "ເຈົ້າຂອງ": "Owner",
   "ແບ່ງປັນ “{0}”": "Share “{0}”",
+  "✕ ປິດການປຽບທຽບ": "✕ Close comparison",
+  "(ເປີດຢູ່ເບື້ອງຊ້າຍ)": "(open on the left)",
 };

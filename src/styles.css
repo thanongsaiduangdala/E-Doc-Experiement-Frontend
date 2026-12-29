@@ -1438,3 +1438,23 @@ button.hlq:focus-visible { outline: 2px solid var(--accent); }
   .shmod > .rpmb { padding: 10px 18px 6px; }
   .shmod > .rpmf { padding: 12px 18px 18px; }
 }
+
+/* ---------- two versions side by side on the document page (prototype .cmpon, .cmpp) ---------- */
+.dtrow.cmpon { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.cmpon .verb .pill { display: none; }
+.cmpp { min-width: 0; }
+.cmpp > .muted { margin: 0 0 12px; }
+.cmpnl { margin-top: 12px; }
+.cmpnl .oph { margin-bottom: 12px; }
+.cmpon .cmpdel { background: var(--bad-soft); box-shadow: 0 0 0 3px var(--bad-soft); }
+.cmpon .cmpadd { background: var(--ok-soft); box-shadow: 0 0 0 3px var(--ok-soft); }
+@media (max-width: 1100px) { .cmpp { margin-top: 24px; } }
+@media (min-width: 1101px) {
+  /* one line in both bars, so the two pages start at the same height */
+  .cmpon .verb { flex-wrap: nowrap; }
+  .cmpon .verb > b, .cmpon .verb .btn { flex: none; white-space: nowrap; }
+  .cmpon .verb select { flex: 0 1 auto; min-width: 0; text-overflow: ellipsis; }
+}
+/* the page on the left lies over the one that slides out from behind it (ApprovalPage.tsx) */
+.dtmain { position: relative; z-index: 1; }
+.dtmain > .dtdoc { transform-origin: 0 0; }

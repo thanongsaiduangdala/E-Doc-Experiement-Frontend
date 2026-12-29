@@ -56,3 +56,35 @@ export function diffLines(a: string[], b: string[]): DiffRow[] {
   }
   return rows;
 }
+
+const BLOCKS = 'p, li, tr, h1, h2, h3, h4, h5, h6, div, blockquote';
+/** The title and the innermost paragraphs, list items and rows of a page on the screen that hold something */
+function pageLines(root: ParentNode) {
+  const out: { el: Element; text: string }[] = [];
+  for (const area of root.querySelectorAll('.aft, .afb')) {
+    const inner = [...area.querySelectorAll(BLOCKS)].filter((el) => !el.querySelector(BLOCKS));
+    for (const el of inner.length ? inner : [area]) {
+      const text = [(el.textContent ?? '').replace(/\s+/g, ' ').trim(), ...[...el.querySelectorAll('img')].map((i) => i.src)].join(' ').trim();
+      if (text) out.push({ el, text });
+    }
+  }
+  return out;
+}
+
+/** Colours the lines that differ between two pages on the screen: .cmpdel on the earlier one, .cmpadd on the later one. Returns whether there are any */
+export function markDiff(earlier: ParentNode, later: ParentNode) {
+  const [a, b] = [pageLines(earlier), pageLines(later)];
+  for (const root of [earlier, later]) root.querySelectorAll('.cmpdel, .cmpadd').forEach((el) => el.classList.remove('cmpdel', 'cmpadd'));
+  let i = 0;
+  let j = 0;
+  let any = false;
+  for (const r of diffLines(a.map((x) => x.text), b.map((x) => x.text))) {
+    const left = r.left !== null ? a[i++] : null;
+    const right = r.right !== null ? b[j++] : null;
+    if (r.same) continue;
+    any = true;
+    left?.el.classList.add('cmpdel');
+    right?.el.classList.add('cmpadd');
+  }
+  return any;
+}

@@ -21,21 +21,21 @@ import { LettersPage } from './pages/LettersPage';
 import { LetterPage } from './pages/LetterPage';
 import { LinksPage } from './pages/LinksPage';
 import { LoginLogPage } from './pages/LoginLogPage';
-import { VersionsPage } from './pages/VersionsPage';
 import { WatermarkPage } from './pages/WatermarkPage';
 import type { Counts, CreateOptions, DevUser, DocumentView, Me } from './types';
 import { NOTICES_START, unreadOf } from './notices';
 import { L, lang, switchLang } from './i18n';
 
-const VIEWS = ['dash', 'notices', 'files', 'docs', 'reg', 'link', 'ver', 'inbox', 'all', 'forms', 'auth', 'roles', 'users', 'deleg', 'wm', 'login', 'search'] as const;
+const VIEWS = ['dash', 'notices', 'files', 'docs', 'reg', 'link', 'inbox', 'all', 'forms', 'auth', 'roles', 'users', 'deleg', 'wm', 'login', 'search'] as const;
 type View = (typeof VIEWS)[number];
 /** here the number in the address is not a document in its approval page: a letter, or the chosen document */
-const OWN_ID: View[] = ['reg', 'link', 'ver', 'notices'];
+const OWN_ID: View[] = ['reg', 'link', 'notices'];
 
 /** The page lives in the address (#inbox, #inbox/12), so Back, Refresh and links work */
 function readHash(): { view: View; doc: number | null } {
   const [v, id] = location.hash.slice(1).split('/');
-  return { view: VIEWS.find((x) => x === v) ?? 'docs', doc: Number(id) || null };
+  // versions are compared on the document's own page now; old links lead there
+  return { view: v === 'ver' ? 'all' : (VIEWS.find((x) => x === v) ?? 'docs'), doc: Number(id) || null };
 }
 const go = (view: View, doc?: number) => {
   location.hash = doc ? `${view}/${doc}` : view;
@@ -268,7 +268,6 @@ export default function App() {
         {page === 'reg' && !doc && me && <LettersPage startNew={newLetter} onStarted={() => setNewLetter(false)} meId={me.id} onOpen={(id) => go('reg', id)} toast={toast} />}
         {page === 'reg' && doc && me && <LetterPage key={doc} id={doc} onBack={() => go('reg')} onOpen={(id) => go('reg', id)} onChanged={changed} toast={toast} />}
         {page === 'link' && <LinksPage id={doc} viewer={name} onPick={(id) => go('link', id)} onOpen={openDoc} toast={toast} />}
-        {page === 'ver' && <VersionsPage id={doc} onPick={(id) => go('ver', id)} toast={toast} />}
         {page === 'auth' && me && <AuthPage me={me} toast={toast} />}
         {page === 'deleg' && <DelegationPage toast={toast} onChanged={changed} />}
         {page === 'wm' && me && <WatermarkPage name={name} can={can} toast={toast} />}

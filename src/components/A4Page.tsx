@@ -237,6 +237,10 @@ export function ScaledA4({ v, maxHeight, whole }: { v: PageValues; maxHeight?: n
       grow.disconnect();
     };
   }, [whole]);
+  // a layout that changed together with the page: take the new width before it is painted
+  useLayoutEffect(() => {
+    if (box.current) setW(box.current.clientWidth);
+  }, [v]);
   const k = w / 794;
   const full = (whole ? Math.max(1123, tall) : 1123) * k;
   const h = maxHeight ? Math.min(full, maxHeight) : full;
