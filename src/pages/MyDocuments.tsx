@@ -5,7 +5,8 @@ import { DocToolbar, SORT_ICONS } from '../components/DocToolbar';
 import { FolderBar, MoveDialog, type Naming, type Place } from '../components/Folders';
 import { PlusMenu } from '../components/PlusMenu';
 import { STATUS_PILL } from '../components/DocTable';
-import type { CreateOptions, DocumentView } from '../types';
+import { printedRefs } from '../references';
+import type { CreateOptions, DocumentView, Draft } from '../types';
 import { L, nm, holderInLao, inLao } from '../i18n';
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -36,6 +37,8 @@ const SORTS: { value: string; label: string; by: (a: DocumentView, b: DocumentVi
 const EDITABLE = ['draft', 'returned'];
 
 export function pageOf(d: DocumentView, opts: CreateOptions | null) {
+  const kept = (d.form_data ?? {}) as Partial<Draft>;
+  const off = kept.signs_off ?? [];
   return {
     title: d.title,
     bodyHtml: d.current_version?.content ?? '',
@@ -45,10 +48,12 @@ export function pageOf(d: DocumentView, opts: CreateOptions | null) {
     userName: inLao(d.creator, 'full_name') ?? (opts ? inLao(opts.author, 'full_name') : ''),
     watermark: d.status === 'draft' ? 'ຮ່າງ' : undefined,
     layout: (d.form_data?.layout as PageValues['layout']) ?? undefined,
+    refs: printedRefs(kept.ref_texts ?? [], kept.outside_refs ?? []),
+    authorOff: off.includes('creator'),
     // in a group step only the person who approved signs
     signers: (d.route ?? []).flatMap((r) => {
       const done = r.seats.filter((x) => x.status === 'approved');
-      return (done.length ? done : r.seats).map((x) => ({
+      return (done.length ? done : r.seats).filter((x) => !off.includes(x.position_id)).map((x) => ({
         title: inLao(x, 'title'),
         name: inLao(x, 'acted_by') || holderInLao(x.holders[0]),
         signed: x.status === 'approved' ? fmtDate(x.acted_at).slice(0, 10) : undefined,

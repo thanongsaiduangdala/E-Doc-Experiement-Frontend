@@ -74,6 +74,9 @@ export function EditorRibbon({
   onShare,
   onSave,
   onNext,
+  onRefs,
+  onLinks,
+  onSigns,
   moreItems,
 }: {
   title: string;
@@ -90,6 +93,9 @@ export function EditorRibbon({
   onShare: () => void;
   onSave: () => void;
   onNext: () => void;
+  onRefs: () => void;
+  onLinks: () => void;
+  onSigns: () => void;
   moreItems: [string, () => void][];
 }) {
   const [tab, setTab] = useState<'doc' | 'home' | 'ins' | 'lay'>('home');
@@ -282,6 +288,23 @@ export function EditorRibbon({
 
   const insert = (
     <>
+      {grp(
+        <>
+          <button type="button" className="btn sm sec" onClick={onRefs}>
+            {L('🔗 ເອກະສານອ້າງອີງ')}
+          </button>
+          <button type="button" className="btn sm sec" onClick={onLinks} title={L('ເບິ່ງວ່າເອກະສານນີ້ເຊື່ອມໂຍງກັບເອກະສານໃດແດ່ ແລະ ເບິ່ງເນື້ອໃນ')}>
+            {L('🔀 ເບິ່ງການເຊື່ອມໂຍງ')}
+          </button>
+        </>,
+        L('ອ້າງອີງ (ອີງຕາມ)'),
+      )}
+      {grp(
+        <button type="button" className="btn sm sec" onClick={onSigns}>
+          {L('✍ ເພີ່ມລາຍເຊັນ')}
+        </button>,
+        L('ລາຍເຊັນ (ຕາມສາຍອະນຸມັດ)'),
+      )}
       {grp(
         <select
           className="rsel"

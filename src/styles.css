@@ -381,6 +381,9 @@ html:has(.nws) { overflow: hidden; }
 .a4 .no, .a4 .date { position: absolute; right: 72px; text-align: right; font-size: 14px; }
 .a4 .afc { position: relative; z-index: 1; padding: 16px 56px 110px; }
 .a4 .aft { text-align: center; font-weight: 700; font-size: 22px; margin: 0 0 18px; min-height: 1.2em; outline: none; }
+.a4 .afref { width: 88%; margin: 0 auto 12px; padding: 6px 12px; overflow-wrap: anywhere; }
+.a4 .afact { cursor: pointer; border-radius: 4px; }
+.a4 .afact:hover { outline: 1px dashed var(--accent); outline-offset: 4px; }
 .a4 .afb { text-align: justify; min-height: 140px; outline: none; }
 .a4 .afb p { margin: 0; }
 .a4 .afb img { max-width: 100%; }
@@ -406,6 +409,9 @@ html:has(.nws) { overflow: hidden; }
 .s3tbl th { text-align: left; font-weight: 500; color: var(--muted); width: 180px; padding: 8px 10px; vertical-align: top; }
 .s3tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
 .s3tbl tr:first-child td { border-top: 1px solid var(--line); }
+.s3page { max-width: 300px; margin: 0 auto; cursor: zoom-in; border-radius: 4px; }
+.s3page:hover, .s3page:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.s3page > * { pointer-events: none; }
 .s3sec { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 6px; }
 .s3sec h3 { margin: 0; font-size: 14.5px; }
 
@@ -891,6 +897,10 @@ html:has(.nws) { overflow: hidden; }
 .dmove { border: 0; background: none; padding: 0 4px; cursor: pointer; font-size: 13px; }
 .refbox { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
 
+.refout { align-items: flex-end; margin-top: 8px; }
+.refout > .btn { margin-bottom: 4px; }
+.rpmp.lkm { width: min(1180px, 100%); max-width: none; }
+.lkm .rpmb { scrollbar-gutter: stable; }
 .lkgrid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr); gap: 14px; align-items: start; }
 .lknode { display: block; width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; text-align: left; cursor: pointer; }
 .lknode small { display: block; color: var(--muted); font-size: 12px; }
@@ -899,6 +909,8 @@ html:has(.nws) { overflow: hidden; }
 .lknode.off { color: var(--muted); background: var(--tint); cursor: default; }
 .lktree { list-style: none; margin: 8px 0 0; padding: 0 0 0 16px; border-left: 2px solid var(--line); }
 .lktree li + li { margin-top: 8px; }
+/* the page before stays while the next one loads; it only fades when that takes long */
+.lkpv.wait { opacity: .45; transition: opacity .2s .3s; }
 .lkhead { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
 .lkhead > div { flex: 1; min-width: 0; }
 .lkhead h3 { margin: 0; }
@@ -1023,6 +1035,16 @@ iframe.ltview { height: 480px; }
 .fulldt .btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 36px; padding: 0; }
 /* no room beside the page: the buttons stand above it */
 @media (max-width: 1500px) { .fulldb { padding-top: 76px; } }
+/* comparing: two pages that scroll together, the version of each stays above it */
+.fulld.wide .fulldb { padding-top: 0; }
+.fulld.wide .fulldp { max-width: 2400px; box-shadow: none; }
+.fullcmp { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.fullch { position: sticky; top: 0; z-index: 1; padding: 14px 0 12px; background: #dfe4e2; }
+.fullch .verb { min-height: 48px; margin: 0; padding: 5px 14px; border: 0; border-radius: 12px; background: #fff; box-shadow: 0 4px 14px rgba(10, 40, 35, .22); }
+.fullch .verba:empty { display: none; }
+/* room for the buttons in the corner */
+.fullcmp > :last-child .fullch { padding-right: 172px; }
+.fullcmp .wmwrap { box-shadow: 0 6px 24px rgba(10, 40, 35, .22); }
 /* document page: back, the title in the middle and the account box (.topline, placed top right) on one line */
 .backb { display: grid; place-items: center; width: var(--ctl); height: var(--ctl); border: 0; border-radius: 12px; background: #fff; color: var(--accent); box-shadow: var(--lift); cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
 .backb:hover { background: var(--accent); color: #fff; box-shadow: 0 8px 20px rgba(10, 40, 35, .24); }
@@ -1032,6 +1054,9 @@ iframe.ltview { height: 480px; }
 @keyframes back-nudge { 50% { transform: translateX(-5px); } }
 @media (prefers-reduced-motion: reduce) { .backb:hover svg { animation: none; } .backb:active { transform: none; } }
 .dtbar { margin-bottom: 14px; }
+/* a page opened from another one: back, then its name */
+.backh { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.main .backh h1 { margin: 0; }
 .dhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 10px; min-width: 0; margin-top: 10px; text-align: center; }
 .main .dhead h1 { margin: 0; min-width: 0; font-size: 21px; line-height: 1.35; overflow-wrap: anywhere; }
 .dhead p { flex: 1 0 100%; margin: 0; font-size: 13px; line-height: 1.45; }

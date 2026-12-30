@@ -40,7 +40,7 @@ function paint(name: string, ranges: Range[]) {
 const PAINTS = ['cm-ap', 'cm-sh', 'cm-hov', 'cm-flash'];
 
 /**
- * ຄຳເຫັນ beside the page while a document that was sent back is edited (prototype #elcmb, fixCmHtml):
+ * ຄຳເຫັນ beside the page while a document that was sent back, or a draft with comments, is edited (prototype #elcmb, fixCmHtml):
  * what the approver sent back, the conversation about the version to come, and where the words are in the text.
  */
 export function EditorComments({ id, page, text, saved, toast }: {
@@ -188,7 +188,7 @@ export function EditorComments({ id, page, text, saved, toast }: {
     resize(width + (e.key === 'ArrowLeft' ? 16 : -16));
   }
 
-  if (!doc || !list || doc.status !== 'returned') return null;
+  if (!doc || !list || !(doc.status === 'returned' || (doc.status === 'draft' && list.talk.length))) return null;
 
   async function send(t: string, reply_to?: number) {
     try {
@@ -204,6 +204,7 @@ export function EditorComments({ id, page, text, saved, toast }: {
   const shares = list.talk.filter((e) => sourceOf(e) === 'share');
   const total = list.sent.length + list.talk.length;
   const now = shares.length ? tab : 'all';
+  const current = doc.current_version?.version_label;
   const pick = (l: DocEvent[]) => l.filter((e) => now === 'all' || sourceOf(e) === now);
   const card = (e: DocEvent) => {
     const src = sourceOf(e);
@@ -221,7 +222,7 @@ export function EditorComments({ id, page, text, saved, toast }: {
         <div className="ecm">
           <b>{e.user_name}</b>
           {src !== 'own' && <span className={'pill ' + (src === 'appr' ? 'ok' : 'sent')}>{src === 'appr' ? L('✔ ຜູ້ອະນຸມັດ') : L('👥 ຜູ້ແບ່ງປັນ')}</span>}
-          {e.version_label && <span className="pill gray">{e.version_label}</span>}
+          {current && <span className="pill gray">{current}</span>}
           <small>{fmt(e.created_at)}</small>
         </div>
         {e.quote &&
@@ -247,7 +248,6 @@ export function EditorComments({ id, page, text, saved, toast }: {
         {items.map(card)}
       </section>
     );
-  const current = doc.current_version?.version_label;
 
   return (
     <aside className={'ecp' + (open ? ' open' : '') + (moving ? ' moving' : '')} ref={panel} style={{ '--cw': `${width}px` } as CSSProperties} aria-label={L('ຄຳເຫັນ¦tab')}>
@@ -285,8 +285,8 @@ export function EditorComments({ id, page, text, saved, toast }: {
             )}
           </header>
           <div className="eclist">
-            {section(L('ເວີຊັນນີ້') + (current && current !== list.ret?.version_label ? ' · ' + current : ''), pick(list.talk))}
-            {section(L('ຄຳເຫັນທີ່ສົ່ງກັບ') + ' · ' + (list.ret?.version_label ?? ''), pick(list.sent), L('ຜູ້ອະນຸມັດເລືອກ {0} ຂໍ້', list.ret?.comment_ids?.length ?? 0))}
+            {section(L('ເວີຊັນນີ້') + (current ? ' · ' + current : ''), pick(list.talk))}
+            {section(L('ຄຳເຫັນທີ່ສົ່ງກັບ') + (current ? ' · ' + current : ''), pick(list.sent), L('ຜູ້ອະນຸມັດເລືອກ {0} ຂໍ້', list.ret?.comment_ids?.length ?? 0))}
             {!total && <p className="muted">{L('ຍັງບໍ່ມີຄຳເຫັນ')}</p>}
           </div>
           {doc.can.comment && (

@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { L } from '../i18n';
 
 /** The document alone on the whole screen (prototype .vwo). Only Esc and ✕ close it, a click beside the page does not. */
-export function FullDoc({ title, tools, onClose, children }: { title: string; /** buttons left of ✕ */ tools?: ReactNode; onClose: () => void; children: ReactNode }) {
+export function FullDoc({ title, tools, wide, onClose, children }: { title: string; /** buttons left of ✕ */ tools?: ReactNode; /** two pages side by side */ wide?: boolean; onClose: () => void; children: ReactNode }) {
   const view = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const done = useRef(onClose);
@@ -30,7 +30,7 @@ export function FullDoc({ title, tools, onClose, children }: { title: string; /*
     };
   }, []);
   return (
-    <div className="fulld" ref={view} role="dialog" aria-modal="true" aria-label={title}>
+    <div className={'fulld' + (wide ? ' wide' : '')} ref={view} role="dialog" aria-modal="true" aria-label={title}>
       <div className="fulldt">
         {tools}
         <button type="button" className="btn sm sec" onClick={close} title={L('ປິດ')} aria-label={L('ປິດ')}>

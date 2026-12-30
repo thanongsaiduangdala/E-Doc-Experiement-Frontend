@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '../api';
-import type { DocRow } from '../types';
+import { dmy } from '../dates';
+import type { DocRow, OutsideRef } from '../types';
 import { L } from '../i18n';
 import { hasWords, Modal } from './AdminUi';
 import { STATUS_PILL } from './DocTable';
@@ -41,28 +42,157 @@ export function DocSelect({ docs, value, onPick }: { docs: DocRow[]; value: numb
   );
 }
 
-/** ເອກະສານອ້າງອີງ in step 1: the chosen ones as pills, and a dialog to tick more */
-export function ReferenceEditor({ ids, selfId, onChange, toast }: { ids: number[]; selfId?: number; onChange: (ids: number[]) => void; toast: Toast }) {
-  const docs = useMyDocs(toast);
-  const [open, setOpen] = useState(false);
+const outsideLabel = (x: OutsideRef) => [x.name, x.number && `${L('ເລກທີ')} ${x.number}`, x.date && dmy(x.date)].filter(Boolean).join(' · ');
+const NO_REF: OutsideRef = { name: '', number: '', date: '' };
+const MAX = 30;
+
+/** Tick the documents to refer to, and add ones that are not in E-Doc (prototype refOpen) */
+export function ReferenceDialog({
+  docs,
+  ids,
+  outside,
+  selfId,
+  ok,
+  onClose,
+  onSave,
+}: {
+  docs: DocRow[] | null;
+  ids: number[];
+  outside: OutsideRef[];
+  selfId?: number;
+  ok: string;
+  onClose: () => void;
+  onSave: (ids: number[], outside: OutsideRef[]) => void;
+}) {
   const [q, setQ] = useState('');
-  const [sel, setSel] = useState<number[]>([]);
+  const [sel, setSel] = useState(ids);
+  const [out, setOut] = useState(outside);
+  const [draft, setDraft] = useState<OutsideRef | null>(null);
+  // the ones already chosen come first
+  const list = (docs ?? [])
+    .filter((d) => d.id !== selfId && hasWords(`${d.doc_number ?? ''} ${d.title} ${d.document_type}`, q))
+    .sort((a, b) => Number(ids.includes(b.id)) - Number(ids.includes(a.id)));
+  /** with what is still in the small form, the same one only once */
+  const withDraft = () => {
+    const x = draft && { name: draft.name.trim(), number: draft.number.trim(), date: draft.date };
+    return x?.name && !out.some((o) => outsideLabel(o) === outsideLabel(x)) ? [...out, x] : out;
+  };
+  const add = () => {
+    if (!draft?.name.trim()) return;
+    setOut(withDraft());
+    setDraft(null);
+  };
+  const enter = (e: React.KeyboardEvent) => e.key === 'Enter' && (e.preventDefault(), add());
+  return (
+    <Modal
+      title={L('ເລືອກເອກະສານອ້າງອີງ')}
+      icon="🔗"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn sec" onClick={onClose}>
+            {L('ຍົກເລີກ')}
+          </button>
+          <button type="button" className="btn" disabled={sel.length > MAX || out.length > MAX} onClick={() => onSave(sel, withDraft())}>
+            {ok} {sel.length + out.length > 0 && `(${sel.length + out.length})`}
+          </button>
+        </>
+      }
+    >
+      <input className="inp" type="search" autoFocus placeholder={L('🔍 ຄົ້ນຫາ ເລກທີ / ຫົວເລື່ອງ…')} value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="picklist">
+        {!docs && <p className="muted">{L('ກຳລັງໂຫຼດ…')}</p>}
+        {docs && !list.length && <p className="muted">{L('ບໍ່ພົບເອກະສານ')}</p>}
+        {list.map((d) => (
+          <label className="rpck" key={d.id}>
+            <input type="checkbox" checked={sel.includes(d.id)} onChange={() => setSel((s) => (s.includes(d.id) ? s.filter((x) => x !== d.id) : [...s, d.id]))} />
+            <span>
+              <b>{d.title}</b>
+              <small>
+                <span className="mono">{d.doc_number ?? L('ຮ່າງ')}</span> · {d.document_type} <span className={'pill ' + (STATUS_PILL[d.status] ?? 'gray')}>{d.status_label}</span>
+              </small>
+            </span>
+          </label>
+        ))}
+      </div>
+      <div className="xrvh">
+        <b style={{ fontSize: 13 }}>{L('ເອກະສານທີ່ບໍ່ຢູ່ໃນລະບົບ')}</b>
+        <span className="sp" />
+        {!draft && (
+          <button type="button" className="btn sm sec" onClick={() => setDraft(NO_REF)}>
+            {L('＋ ເພີ່ມ')}
+          </button>
+        )}
+      </div>
+      {out.length > 0 && (
+        <div className="flchips">
+          {out.map((x, i) => (
+            <button type="button" className="xrpill" key={i} onClick={() => setOut(out.filter((_, k) => k !== i))} title={L('ເອົາອອກ')}>
+              <b>{outsideLabel(x)}</b> ✕
+            </button>
+          ))}
+        </div>
+      )}
+      {draft && (
+        <div className="row refout">
+          <label className="field" style={{ flex: '2 1 200px' }}>
+            <span>{L('ຊື່ເອກະສານ / ລະບຽບ *')}</span>
+            <input autoFocus maxLength={255} value={draft.name} placeholder={L('ເຊັ່ນ: ລະບຽບຄຸ້ມຄອງພະນັກງານ')} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onKeyDown={enter} />
+          </label>
+          <label className="field" style={{ flex: '1 1 110px' }}>
+            <span>{L('ເລກທີ')}</span>
+            <input maxLength={100} value={draft.number} placeholder="38/ທສກ" onChange={(e) => setDraft({ ...draft, number: e.target.value })} onKeyDown={enter} />
+          </label>
+          <label className="field" style={{ flex: '1 1 140px' }}>
+            <span>{L('ລົງວັນທີ')}</span>
+            <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+          </label>
+          <button type="button" className="btn sm sec" onClick={() => setDraft(null)}>
+            {L('ຍົກເລີກ')}
+          </button>
+          <button type="button" className="btn sm" disabled={!draft.name.trim()} onClick={add}>
+            {L('ເພີ່ມ')}
+          </button>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** ເອກະສານອ້າງອີງ in step 1: the chosen ones as pills */
+export function ReferenceEditor({
+  docs,
+  ids,
+  outside,
+  onOpen,
+  onChange,
+}: {
+  docs: DocRow[] | null;
+  ids: number[];
+  outside: OutsideRef[];
+  onOpen: () => void;
+  onChange: (ids: number[], outside: OutsideRef[]) => void;
+}) {
   const byId = useMemo(() => new Map((docs ?? []).map((d) => [d.id, d])), [docs]);
-  const list = (docs ?? []).filter((d) => d.id !== selfId && hasWords(`${d.doc_number ?? ''} ${d.title} ${d.document_type}`, q));
   return (
     <div className="refbox">
       <div className="xrvh">
         <b style={{ fontSize: 13 }}>{L('🔗 ເອກະສານອ້າງອີງ')}</b>
         <span className="sp" />
-        <button type="button" className="btn sm sec" onClick={() => (setSel(ids), setQ(''), setOpen(true))}>
+        <button type="button" className="btn sm sec" onClick={onOpen}>
           {L('＋ ເລືອກເອກະສານ')}
         </button>
       </div>
-      {ids.length ? (
+      {ids.length + outside.length ? (
         <div className="flchips">
           {ids.map((id) => (
-            <button type="button" className="xrpill" key={id} onClick={() => onChange(ids.filter((x) => x !== id))} title={L('ເອົາອອກ')}>
+            <button type="button" className="xrpill" key={id} onClick={() => onChange(ids.filter((x) => x !== id), outside)} title={L('ເອົາອອກ')}>
               <b>{byId.has(id) ? label(byId.get(id)!) : `#${id}`}</b> ✕
+            </button>
+          ))}
+          {outside.map((x, i) => (
+            <button type="button" className="xrpill" key={'o' + i} onClick={() => onChange(ids, outside.filter((_, k) => k !== i))} title={L('ເອົາອອກ')}>
+              <b>{outsideLabel(x)}</b> ✕
             </button>
           ))}
         </div>
@@ -70,40 +200,6 @@ export function ReferenceEditor({ ids, selfId, onChange, toast }: { ids: number[
         <p className="muted" style={{ margin: '4px 0 0', fontSize: 12.5 }}>
           {L('ບໍ່ໄດ້ອ້າງອີງເອກະສານອື່ນ')}
         </p>
-      )}
-      {open && (
-        <Modal
-          title={L('ເລືອກເອກະສານອ້າງອີງ')}
-          icon="🔗"
-          onClose={() => setOpen(false)}
-          footer={
-            <>
-              <button type="button" className="btn sec" onClick={() => setOpen(false)}>
-                {L('ຍົກເລີກ')}
-              </button>
-              <button type="button" className="btn" disabled={sel.length > 30} onClick={() => (onChange(sel), setOpen(false))}>
-                {L('✓ ຕົກລົງ')} {sel.length > 0 && `(${sel.length})`}
-              </button>
-            </>
-          }
-        >
-          <input className="inp" type="search" autoFocus placeholder={L('🔍 ຄົ້ນຫາ ເລກທີ / ຫົວເລື່ອງ…')} value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className="picklist">
-            {!docs && <p className="muted">{L('ກຳລັງໂຫຼດ…')}</p>}
-            {docs && !list.length && <p className="muted">{L('ບໍ່ພົບເອກະສານ')}</p>}
-            {list.map((d) => (
-              <label className="rpck" key={d.id}>
-                <input type="checkbox" checked={sel.includes(d.id)} onChange={() => setSel((s) => (s.includes(d.id) ? s.filter((x) => x !== d.id) : [...s, d.id]))} />
-                <span>
-                  <b>{d.title}</b>
-                  <small>
-                    <span className="mono">{d.doc_number ?? L('ຮ່າງ')}</span> · {d.document_type} <span className={'pill ' + (STATUS_PILL[d.status] ?? 'gray')}>{d.status_label}</span>
-                  </small>
-                </span>
-              </label>
-            ))}
-          </div>
-        </Modal>
       )}
     </div>
   );

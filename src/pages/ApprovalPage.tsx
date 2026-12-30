@@ -148,8 +148,10 @@ export function ApprovalPage({
   const docBox = useRef<HTMLDivElement>(null);
   /** comments whose words are on the page now */
   const [found, setFound] = useState<number[]>([]);
-  /** the watermark is back each time a document is opened */
-  const [mark, setMark] = useState(true);
+  /** watermark shown or hidden: remembered in this browser for each person, for every document */
+  const markKey = `edoc.watermark.off.${meId}`;
+  const [mark, setMark] = useState(() => localStorage.getItem(markKey) !== '1');
+  useEffect(() => localStorage.setItem(markKey, mark ? '0' : '1'), [markKey, mark]);
   const [full, setFull] = useState(false);
   /** an earlier version chosen in the version bar; null = the current one */
   const [old, setOld] = useState<VersionText | null>(null);
@@ -157,6 +159,9 @@ export function ApprovalPage({
   /** the version beside it while comparing (prototype cmpPanel) */
   const [cmp, setCmp] = useState<VersionText | null>(null);
   const cmpBox = useRef<HTMLDivElement>(null);
+  /** the same two pages on the whole screen */
+  const fullLeft = useRef<HTMLDivElement>(null);
+  const fullRight = useRef<HTMLDivElement>(null);
   /** how wide the page on the left was just before comparing began or ended */
   const wasWide = useRef(0);
   const comparing = !!cmp;
@@ -183,8 +188,9 @@ export function ApprovalPage({
   useLayoutEffect(() => {
     if (!cmp || !docBox.current || !cmpBox.current) return;
     const left = old?.id ?? doc?.current_version?.id ?? 0;
-    const pages = [docBox.current, cmpBox.current] as const;
-    setDiffers(cmp.id < left ? markDiff(pages[1], pages[0]) : markDiff(pages[0], pages[1]));
+    const colour = (l: HTMLElement, r: HTMLElement) => (cmp.id < left ? markDiff(r, l) : markDiff(l, r));
+    setDiffers(colour(docBox.current, cmpBox.current));
+    if (fullLeft.current && fullRight.current) colour(fullLeft.current, fullRight.current);
   });
   const [tab, setTab] = useState<'talk' | 'history'>('talk');
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -358,6 +364,33 @@ export function ApprovalPage({
     if (!cmp) wasWide.current = docBox.current?.offsetWidth ?? 0;
     setCmp(v);
   }
+  const cmpSelect = cmp && (
+    <select value={cmp.id} onChange={(e) => void compareWith(Number(e.target.value))} aria-label={L('ປຽບທຽບກັບ')}>
+      {versions.map((v) => (
+        <option key={v.id} value={v.id} disabled={v.id === shownId}>
+          {v.version_label} · {fmt(v.created_at, false)}
+          {v.id === shownId && ` ${L('(ເປີດຢູ່ເບື້ອງຊ້າຍ)')}`}
+        </option>
+      ))}
+    </select>
+  );
+  const cmpSheet = cmp && cmpTalk && (
+    <DocNotes notes={clean ? [] : cmpTalk.notes} canAdd={false} onAdd={async () => false} onFound={setCmpFound}>
+      <div className="wmwrap">
+        <ScaledA4 v={pageFor(cmp)} whole />
+        {mark && <ViewerWatermark viewer={viewer} />}
+      </div>
+    </DocNotes>
+  );
+  const cmpLabel = cmp ? L('✕ ປິດການປຽບທຽບ') : L('ປຽບທຽບເວີຊັນ');
+  /** starts and ends the comparison; to end it, ✕ on the page, but not in the full screen, where ✕ closes that */
+  const compareButton = (x = false) => (
+    <button type="button" className={'btn sm sec' + (cmp ? ' on' : '')} onClick={() => (cmp ? endCompare() : void compareWith())} title={cmpLabel} aria-label={cmpLabel}>
+      <svg {...ICON}>
+        <path d={x && cmp ? 'M6 6l12 12M18 6L6 18' : 'M12 3v18M4 6h5v12H4zM15 6h5v12h-5z'} />
+      </svg>
+    </button>
+  );
   const open = (d: Dialog) => {
     if (cmp?.id === currentId) setCmp(old);
     setOld(null); // decisions are about the current version, so show that one
@@ -434,8 +467,39 @@ export function ApprovalPage({
         </button>
       )}
       {full && !doc.locked && (
-        <FullDoc title={doc.title} tools={wmButton} onClose={() => setFull(false)}>
-          {sheet}
+        <FullDoc
+          title={doc.title}
+          wide={!!cmp}
+          tools={
+            <>
+              {versions.length > 1 && compareButton()}
+              {wmButton}
+            </>
+          }
+          onClose={() => setFull(false)}
+        >
+          {cmp ? (
+            <div className="fullcmp cmpon">
+              <section>
+                <div className="fullch">
+                  <VersionBar versions={versions} currentId={currentId} shownId={shownId} onShow={showVersion} />
+                </div>
+                <div ref={fullLeft}>{sheet}</div>
+              </section>
+              <section>
+                <div className="fullch">
+                  <div className="verb">
+                    <b>{L('ປຽບທຽບກັບ')}</b>
+                    {cmpSelect}
+                    {!differs && <span className="muted">{L('ເນື້ອໃນຄືກັນ')}</span>}
+                  </div>
+                </div>
+                <div ref={fullRight}>{cmpSheet}</div>
+              </section>
+            </div>
+          ) : (
+            sheet
+          )}
         </FullDoc>
       )}
       <Flow doc={doc} />
@@ -474,13 +538,7 @@ export function ApprovalPage({
                   </button>
                 </>
               )}
-              {versions.length > 1 && !doc.locked && !cmp && (
-                <button type="button" className="btn sm sec" onClick={() => void compareWith()} title={L('ປຽບທຽບເວີຊັນ')} aria-label={L('ປຽບທຽບເວີຊັນ')}>
-                  <svg {...ICON}>
-                    <path d="M12 3v18M4 6h5v12H4zM15 6h5v12h-5z" />
-                  </svg>
-                </button>
-              )}
+              {versions.length > 1 && !doc.locked && compareButton(true)}
             </VersionBar>
           )}
           <div className="dtdoc" ref={docBox}>
@@ -512,29 +570,12 @@ export function ApprovalPage({
           <aside className="dtside">
             <div className="cmpp">
               <div className="verb">
-                <b id="cmp-l">{L('ປຽບທຽບກັບ')}</b>
-                <select value={cmp.id} onChange={(e) => void compareWith(Number(e.target.value))} aria-labelledby="cmp-l">
-                  {versions.map((v) => (
-                    <option key={v.id} value={v.id} disabled={v.id === shownId}>
-                      {v.version_label} · {fmt(v.created_at, false)}
-                      {v.id === shownId && ` ${L('(ເປີດຢູ່ເບື້ອງຊ້າຍ)')}`}
-                    </option>
-                  ))}
-                </select>
-                <span className="verba">
-                  <button type="button" className="btn sm sec" onClick={endCompare}>
-                    {L('✕ ປິດການປຽບທຽບ')}
-                  </button>
-                </span>
+                <b>{L('ປຽບທຽບກັບ')}</b>
+                {cmpSelect}
               </div>
               {!differs && <p className="muted">{L('ເນື້ອໃນຄືກັນ')}</p>}
               <div className="dtdoc" ref={cmpBox}>
-                <DocNotes notes={clean ? [] : cmpTalk.notes} canAdd={false} onAdd={async () => false} onFound={setCmpFound}>
-                  <div className="wmwrap">
-                    <ScaledA4 v={pageFor(cmp)} whole />
-                    {mark && <ViewerWatermark viewer={viewer} />}
-                  </div>
-                </DocNotes>
+                {cmpSheet}
               </div>
               <CompareTalk label={cmp.version_label} count={cmpTalk.cards.length}>
                 <CommentFeed {...cmpTalk} found={cmpFound} stale={!clean} picks={picks} onReply={cmp.id === currentId ? sendReply : undefined} onQuote={(n) => flash(cmpBox.current?.querySelectorAll(`mark.hl[data-n="${n}"]`))} />

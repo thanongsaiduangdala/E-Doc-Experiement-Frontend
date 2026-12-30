@@ -174,6 +174,16 @@ export interface Paginated<T> {
   pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
+/** A referenced document that is not in E-Doc (ເອກະສານທີ່ບໍ່ຢູ່ໃນລະບົບ) */
+export interface OutsideRef {
+  name: string;
+  number: string;
+  /** 2026-12-30, or empty */
+  date: string;
+}
+/** whose signature block: the author's, or that of a seat in the route */
+export type SignKey = 'creator' | number;
+
 /** What the create wizard edits (prototype: ui.nd) */
 export interface Draft {
   id?: number;
@@ -192,6 +202,11 @@ export interface Draft {
   shares: Share[];
   /** ids of documents this one refers to (ເອກະສານອ້າງອີງ) */
   references: number[];
+  /** the printed line of each of them; this and the next two are kept in form_data */
+  ref_texts: { id: number; text: string }[];
+  outside_refs: OutsideRef[];
+  /** signature blocks left off the page */
+  signs_off: SignKey[];
   /** page settings from the ຮູບແບບໜ້າ tab, kept in form_data.layout */
   layout: { font: 'phet' | 'sans' | 'serif' | 'tnr' | 'phtn'; lh: number };
 }

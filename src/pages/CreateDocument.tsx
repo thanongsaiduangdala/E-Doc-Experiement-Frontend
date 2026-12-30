@@ -4,7 +4,11 @@ import { A4Page, ScaledA4, type PageValues } from '../components/A4Page';
 import { DEFAULT_LAYOUT, EditorRibbon, Ruler, ZoomBar } from '../components/EditorRibbon';
 import { EditorComments } from '../components/EditorComments';
 import { RouteEditor, RouteView } from '../components/RouteEditor';
-import { ReferenceEditor } from '../components/DocPicker';
+import { ReferenceDialog, ReferenceEditor, useMyDocs } from '../components/DocPicker';
+import { FullDoc } from '../components/FullDoc';
+import { LinksDialog } from '../components/DocLinks';
+import { SignatureDialog, type SignLine } from '../components/SignatureDialog';
+import { printedRefs, refTexts } from '../references';
 import { isOpenClass, ShareDialog, ShareEditor } from '../components/ShareEditor';
 import type { CreateOptions, DocumentView, Draft, Folder, Preview, Secrecy } from '../types';
 import { L, nm, skippedText, holderInLao, inLao } from '../i18n';
@@ -19,6 +23,7 @@ type Errors = Partial<Record<'title' | 'route' | 'code' | 'unit', string>>;
 
 function initialDraft(o: CreateOptions, doc?: DocumentView, folder?: number | null): Draft {
   if (doc) {
+    const kept = (doc.form_data ?? {}) as Partial<Draft>;
     return {
       id: doc.id,
       document_type_id: doc.document_type!.id,
@@ -34,7 +39,10 @@ function initialDraft(o: CreateOptions, doc?: DocumentView, folder?: number | nu
       route: (doc.route ?? []).map((s) => s.seats.map((x) => x.position_id)),
       shares: doc.shares ?? [],
       references: doc.references ?? [],
-      layout: (doc.form_data?.layout as Draft['layout']) ?? DEFAULT_LAYOUT,
+      ref_texts: kept.ref_texts ?? [],
+      outside_refs: kept.outside_refs ?? [],
+      signs_off: kept.signs_off ?? [],
+      layout: kept.layout ?? DEFAULT_LAYOUT,
     };
   }
   const type = o.document_types[0];
@@ -53,6 +61,9 @@ function initialDraft(o: CreateOptions, doc?: DocumentView, folder?: number | nu
     route: [],
     shares: [],
     references: [],
+    ref_texts: [],
+    outside_refs: [],
+    signs_off: [],
     layout: DEFAULT_LAYOUT,
   };
 }
@@ -78,6 +89,11 @@ export function CreateDocument({
   const [errs, setErrs] = useState<Errors>({});
   const [routeOpen, setRouteOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  /** step 3: the page on the whole screen */
+  const [full, setFull] = useState(false);
+  /** the dialogs of the ແຊກ tab */
+  const [ins, setIns] = useState<'refs' | 'links' | 'signs' | null>(null);
+  const docs = useMyDocs(toast);
   /** the saved document already has an access code, so it need not be typed again */
   const [hasCode, setHasCode] = useState(!!editing?.has_access_code);
   const [busy, setBusy] = useState(false);
@@ -147,6 +163,7 @@ export function CreateDocument({
   }, [d.document_type_id, d.position_id, d.org_unit_id, toast]);
 
   const docNo = editing?.doc_number ?? pv?.doc_number_preview ?? '';
+  const texts = refTexts(d, docs);
   const page: PageValues = {
     title: d.title || 'ຫົວເລື່ອງເອກະສານ',
     bodyHtml: d.content,
@@ -156,11 +173,22 @@ export function CreateDocument({
     userName: inLao(opts.author, 'full_name'),
     watermark: 'ຮ່າງ',
     layout: d.layout,
+    refs: printedRefs(texts, d.outside_refs),
+    authorOff: d.signs_off.includes('creator'),
     signers: d.route.flat().flatMap((id) => {
       const c = cands.get(id);
-      return c ? [{ title: inLao(c, 'title'), name: holderInLao(c.holders[0]) }] : [];
+      return c && !d.signs_off.includes(id) ? [{ title: inLao(c, 'title'), name: holderInLao(c.holders[0]) }] : [];
     }),
   };
+  const signLines: SignLine[] = [
+    { key: 'creator', title: page.position, name: page.userName, tag: L('ຜູ້ສ້າງ¦doc') },
+    ...d.route.flatMap((step, i) =>
+      step.flatMap((id) => {
+        const c = cands.get(id);
+        return c ? [{ key: id, title: inLao(c, 'title'), name: holderInLao(c.holders[0]), tag: L('ຂັ້ນ {0}', i + 1) }] : [];
+      }),
+    ),
+  ];
 
   function validate(forSubmit: boolean): boolean {
     const e: Errors = {};
@@ -188,13 +216,14 @@ export function CreateDocument({
     }
     setBusy(true);
     try {
+      const out = { ...d, ref_texts: texts };
       let doc: DocumentView;
       let msg: string;
       if (d.id) {
-        ({ data: doc, message: msg } = await api.update(d.id, d));
+        ({ data: doc, message: msg } = await api.update(d.id, out));
         if (submit) ({ data: doc, message: msg } = await api.submit(d.id));
       } else {
-        ({ data: doc, message: msg } = await api.create(d, submit));
+        ({ data: doc, message: msg } = await api.create(out, submit));
       }
       setChanged(true);
       setHasCode(doc.has_access_code);
@@ -203,7 +232,7 @@ export function CreateDocument({
         toast(L('✓ {0} · ເລກທີ {1}', msg, doc.doc_number));
         onClose(true);
       } else {
-        setD((x) => ({ ...x, id: doc.id, access_code: '' }));
+        setD((x) => ({ ...x, id: doc.id, access_code: '', ref_texts: texts }));
         toast(`✓ ${msg} · ${doc.current_version?.version_label}`);
       }
       return true;
@@ -432,7 +461,13 @@ export function CreateDocument({
                 </label>
               </div>
               {isOpenClass(d.secrecy) && <div style={{ marginTop: 10 }}>{shareBox}</div>}
-              <ReferenceEditor ids={d.references} selfId={d.id} onChange={(x) => set('references', x)} toast={toast} />
+              <ReferenceEditor
+                docs={docs}
+                ids={d.references}
+                outside={d.outside_refs}
+                onOpen={() => setIns('refs')}
+                onChange={(references, outside_refs) => setD((x) => ({ ...x, references, outside_refs }))}
+              />
             </details>
           </div>
           <div className="ndmp">
@@ -453,19 +488,6 @@ export function CreateDocument({
           </button>
         </div>
       </div>
-      {routeOpen && (
-        <RouteEditor
-          initial={d.route}
-          candidates={opts.approver_candidates}
-          excludeIds={d.position_id ? [d.position_id] : []}
-          onCancel={() => setRouteOpen(false)}
-          onSave={(r) => {
-            set('route', r);
-            setRouteOpen(false);
-            setErrs((e) => ({ ...e, route: undefined }));
-          }}
-        />
-      )}
     </div>
   );
 
@@ -554,6 +576,9 @@ export function CreateDocument({
         onShare={() => setShareOpen(true)}
         onSave={() => save(false)}
         onNext={() => goto(3)}
+        onRefs={() => setIns('refs')}
+        onLinks={() => setIns('links')}
+        onSigns={() => setIns('signs')}
         moreItems={[
           [L('💾 ບັນທຶກ ແລະ ປິດ'), async () => { if (await save(false)) onClose(true); }],
           [L('✕ ປິດໂດຍບໍ່ບັນທຶກ'), close],
@@ -572,10 +597,12 @@ export function CreateDocument({
                 bodyTouched.current = true;
                 set('content', h);
               }}
+              onRefs={() => setIns('refs')}
+              onSigns={() => setIns('signs')}
             />
           </div>
         </div>
-        {editing?.status === 'returned' && <EditorComments id={editing.id} page={paper} text={d.title + d.content} saved={saves} toast={toast} />}
+        {editing && <EditorComments id={editing.id} page={paper} text={d.title + d.content} saved={saves} toast={toast} />}
       </div>
       <ZoomBar zoom={zoom} setZoom={setZoom} />
     </div>
@@ -637,10 +664,10 @@ export function CreateDocument({
                   <th>{L('ແບ່ງປັນໃຫ້')}</th>
                   <td>{d.shares.map((s) => s.display_name || s.full_name).join(', ') || '—'}</td>
                 </tr>
-                {d.references.length > 0 && (
+                {d.references.length + d.outside_refs.length > 0 && (
                   <tr>
                     <th>{L('ອ້າງອີງເຖິງ')}</th>
-                    <td>{L('{0} ເອກະສານ', d.references.length)}</td>
+                    <td>{L('{0} ເອກະສານ', d.references.length + d.outside_refs.length)}</td>
                   </tr>
                 )}
                 <tr>
@@ -657,7 +684,15 @@ export function CreateDocument({
                 {L('✎ ແກ້ໄຂ')}
               </button>
             </div>
-            <div style={{ maxWidth: 300 }}>
+            <div
+              className="s3page"
+              role="button"
+              tabIndex={0}
+              title={L('ເບິ່ງເຕັມຈໍ')}
+              aria-label={L('ເບິ່ງເຕັມຈໍ')}
+              onClick={() => setFull(true)}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFull(true))}
+            >
               <ScaledA4 v={page} maxHeight={260} />
             </div>
             <div className="s3sec">
@@ -690,6 +725,64 @@ export function CreateDocument({
       {step >= 2 && workspace}
       {step === 1 && step1}
       {step === 3 && step3}
+      {full && (
+        <FullDoc title={d.title} onClose={() => setFull(false)}>
+          <ScaledA4 v={page} whole />
+        </FullDoc>
+      )}
+      {ins === 'refs' && (
+        <ReferenceDialog
+          docs={docs}
+          ids={d.references}
+          outside={d.outside_refs}
+          selfId={d.id}
+          ok={step === 1 ? L('✓ ຕົກລົງ') : L('ແຊກໃສ່ໜ້າ A4')}
+          onClose={() => setIns(null)}
+          onSave={(references, outside_refs) => {
+            setD((x) => ({ ...x, references, outside_refs }));
+            setIns(null);
+          }}
+        />
+      )}
+      {ins === 'links' && (
+        <LinksDialog
+          selfId={d.id}
+          page={page}
+          ids={d.references}
+          outside={d.outside_refs}
+          docs={docs}
+          viewer={opts.author.display_name || opts.author.full_name}
+          onClose={() => setIns(null)}
+          toast={toast}
+        />
+      )}
+      {ins === 'signs' && (
+        <SignatureDialog
+          lines={signLines}
+          off={d.signs_off}
+          onMore={() => setRouteOpen(true)}
+          // Esc in the approver editor on top of it closes only that one
+          onClose={() => !routeOpen && setIns(null)}
+          onSave={(off) => {
+            set('signs_off', off);
+            setIns(null);
+          }}
+        />
+      )}
+      {routeOpen && (
+        <RouteEditor
+          initial={d.route}
+          candidates={opts.approver_candidates}
+          excludeIds={d.position_id ? [d.position_id] : []}
+          onCancel={() => setRouteOpen(false)}
+          onSave={(r) => {
+            // somebody taken out and added again later is printed again
+            setD((x) => ({ ...x, route: r, signs_off: x.signs_off.filter((k) => k === 'creator' || r.flat().includes(k)) }));
+            setRouteOpen(false);
+            setErrs((e) => ({ ...e, route: undefined }));
+          }}
+        />
+      )}
       {shareOpen && (
         <ShareDialog
           docTitle={d.title}

@@ -119,7 +119,7 @@ function payload(d: Draft) {
     is_urgent: d.is_urgent,
     folder_id: d.folder_id,
     content: d.content,
-    form_data: { layout: d.layout },
+    form_data: { layout: d.layout, ref_texts: d.ref_texts, outside_refs: d.outside_refs, signs_off: d.signs_off },
     route: d.route.filter((s) => s.length).map((position_ids) => ({ position_ids })),
     shares: sharesOf(d.shares),
     references: d.references,

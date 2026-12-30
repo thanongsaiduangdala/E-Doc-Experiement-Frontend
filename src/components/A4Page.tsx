@@ -23,6 +23,10 @@ export interface PageValues {
   layout?: PageLayout;
   /** approvers in order: each gets a signature block under the author's */
   signers?: Signer[];
+  /** the author's own signature block is left off */
+  authorOff?: boolean;
+  /** printed between the title and the text: – ອີງຕາມ … */
+  refs?: string[];
 }
 
 /** Green and gold lines of the APB letterhead (prototype: data-k="hdr") */
@@ -113,16 +117,21 @@ export function A4Page({
   live,
   onTitle,
   onBody,
+  onRefs,
+  onSigns,
 }: {
   v: PageValues;
   live?: boolean;
   onTitle?: (t: string) => void;
   onBody?: (html: string) => void;
+  /** a click on the references / the signatures of a live page */
+  onRefs?: () => void;
+  onSigns?: () => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   // the author signs first, then the approvers
-  const signers: Signer[] = [{ title: v.position, name: v.userName }, ...(v.signers ?? [])];
+  const signers: Signer[] = [...(v.authorOff ? [] : [{ title: v.position, name: v.userName }]), ...(v.signers ?? [])];
   const at = signCells(signers.length);
   const clean = useMemo(() => sanitize(v.bodyHtml), [v.bodyHtml]);
   // the same object each time: with a new one React writes the text again and a selection in it is lost
@@ -179,6 +188,13 @@ export function A4Page({
         ) : (
           <div className="aft">{v.title}</div>
         )}
+        {!!v.refs?.length && (
+          <div className={'afref' + (onRefs ? ' afact' : '')} onClick={onRefs} title={onRefs && L('ກົດເພື່ອແກ້ໄຂ')}>
+            {v.refs.map((t, i) => (
+              <div key={i}>{t}</div>
+            ))}
+          </div>
+        )}
         {live ? (
           <div
             ref={bodyRef}
@@ -192,7 +208,7 @@ export function A4Page({
         ) : (
           <div className="afb" dangerouslySetInnerHTML={html} />
         )}
-        <div className="afsg">
+        <div className={'afsg' + (onSigns ? ' afact' : '')} onClick={onSigns} title={onSigns && L('ກົດເພື່ອແກ້ໄຂ')}>
           {/* outside the editor its place stays empty, like the prototype */}
           <div className="stamp" style={at.stamp}>
             {live && <span title={L('ຕາປະທັບຈະໃສ່ຫຼັງຈາກອະນຸມັດແລ້ວ')}>ຕາປະທັບ</span>}

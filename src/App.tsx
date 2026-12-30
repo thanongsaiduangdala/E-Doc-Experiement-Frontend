@@ -41,6 +41,19 @@ const go = (view: View, doc?: number) => {
   location.hash = doc ? `${view}/${doc}` : view;
 };
 
+/**
+ * What follows in the address is the way back: #link/2/inbox/2 was opened from #inbox/2.
+ * Going there puts the page that is open now on that way; back takes it off again.
+ */
+const wayBack = () => location.hash.slice(1).split('/').slice(2).join('/');
+const goFrom = (view: View, doc: number) => {
+  const here = location.hash.slice(1);
+  const back = wayBack();
+  // opening the very document you came from is going back
+  const same = back.split('/')[1] === String(doc) && (back.split('/')[0] === 'link') === (view === 'link');
+  location.hash = same ? back : `${view}/${doc}/${here}`;
+};
+
 /** ລາວ / EN: shows the language you would switch to */
 function LangButton() {
   const label = lang === 'en' ? 'ປ່ຽນເປັນພາສາລາວ · Switch to Lao' : 'ປ່ຽນເປັນພາສາອັງກິດ · Switch to English';
@@ -209,6 +222,7 @@ export default function App() {
   const own = OWN_ID.includes(page);
   const approval = doc && !own ? doc : null;
   const gallery = page === 'docs' || page === 'files';
+  const back = wayBack();
   const todo = counts?.total ?? 0;
   const openDoc = (id: number) => go(own ? 'all' : page, id);
   async function editById(id: number) {
@@ -256,7 +270,7 @@ export default function App() {
           </div>
         )}
         {approval && me && (
-          <ApprovalPage key={approval} id={approval} people={opts?.share_candidates ?? []} units={opts?.org_units ?? []} meId={me.id} viewer={name} onShow={go} onBack={() => go(page)} onChanged={changed} onEdit={editById} toast={toast} />
+          <ApprovalPage key={approval} id={approval} people={opts?.share_candidates ?? []} units={opts?.org_units ?? []} meId={me.id} viewer={name} onShow={goFrom} onBack={() => (back ? (location.hash = back) : go(page))} onChanged={changed} onEdit={editById} toast={toast} />
         )}
         {!doc && page === 'dash' && <DashboardPage opts={opts} reloadKey={reloadKey} onOpen={openDoc} onEdit={editById} onInbox={() => go('inbox')} toast={toast} />}
         {page === 'notices' && <NoticesPage state={notices} onChange={setNotices} onOpen={() => go('inbox')} />}
@@ -267,7 +281,7 @@ export default function App() {
         {page === 'users' && me && <UsersPage meId={me.id} can={can} toast={toast} onChanged={changed} />}
         {page === 'reg' && !doc && me && <LettersPage startNew={newLetter} onStarted={() => setNewLetter(false)} meId={me.id} onOpen={(id) => go('reg', id)} toast={toast} />}
         {page === 'reg' && doc && me && <LetterPage key={doc} id={doc} onBack={() => go('reg')} onOpen={(id) => go('reg', id)} onChanged={changed} toast={toast} />}
-        {page === 'link' && <LinksPage id={doc} viewer={name} onPick={(id) => go('link', id)} onOpen={openDoc} toast={toast} />}
+        {page === 'link' && <LinksPage id={doc} viewer={name} onBack={back ? () => (location.hash = back) : undefined} onPick={(id) => (location.hash = `link/${id}${back && `/${back}`}`)} onOpen={(id) => (doc ? goFrom('all', id) : openDoc(id))} toast={toast} />}
         {page === 'auth' && me && <AuthPage me={me} toast={toast} />}
         {page === 'deleg' && <DelegationPage toast={toast} onChanged={changed} />}
         {page === 'wm' && me && <WatermarkPage name={name} can={can} toast={toast} />}
